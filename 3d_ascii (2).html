@@ -1,0 +1,4635 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#050914">
+  <title>для тебя</title>
+  <!-- Шрифты с безопасным системным откатом -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <!-- Telegram Mini App SDK (отложенная загрузка, чтобы не блокировать оффлайн/превью) -->
+  <script src="https://telegram.org/js/telegram-web-app.js" defer=""></script>
+
+  <style>
+    :root {
+      --bg: #050914;
+      --fg: #f6e7ef;
+      --muted: #9e96ab;
+      --accent: #38d688;
+      --accent-soft: rgba(48, 198, 120, 0.24);
+      --border: rgba(255, 255, 255, 0.12);
+      --card-bg: rgba(13, 12, 18, 0.84);
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--sans);
+      overflow: hidden;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Мерцающая новогодняя гирлянда сверху */
+    .garland {
+      position: fixed;
+      top: calc(var(--safe-top) - 2px);
+      left: 0;
+      right: 0;
+      height: 30px;
+      z-index: 6;
+      pointer-events: none;
+      display: none;
+      justify-content: space-around;
+      align-items: flex-start;
+      padding: 0 8px;
+      overflow: hidden;
+    }
+    body.ny-mode .garland {
+      display: flex;
+    }
+    .garland::before {
+      content: "";
+      position: absolute;
+      top: 5px;
+      left: -4%;
+      right: -4%;
+      height: 14px;
+      border-bottom: 1px solid rgba(255, 224, 178, 0.16);
+      border-radius: 50%;
+    }
+    .bulb {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      position: relative;
+      margin-top: 8px;
+      background: var(--bulb-color, #ffd670);
+      box-shadow: 0 0 8px var(--bulb-color, #ffd670), 0 0 16px var(--bulb-color, #ffd670);
+      animation: twinkle var(--tw-dur, 2.4s) ease-in-out infinite;
+      animation-delay: var(--tw-delay, 0s);
+    }
+    .bulb::before {
+      content: "";
+      position: absolute;
+      top: -3px;
+      left: 2px;
+      width: 2px;
+      height: 3px;
+      background: rgba(255, 232, 200, 0.35);
+    }
+    @keyframes twinkle {
+      0%, 100% { opacity: 0.35; transform: scale(0.86); }
+      50% { opacity: 1; transform: scale(1.12); }
+    }
+
+    /* Полноэкранный интерактивный 3D-холст */
+    #sceneCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+      cursor: grab;
+    }
+    #sceneCanvas:active {
+      cursor: grabbing;
+    }
+
+    /* Заголовок сверху с печатающимся текстом */
+    .header {
+      position: fixed;
+      top: calc(var(--safe-top) + 56px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: calc(100% - 36px);
+      max-width: 520px;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: clamp(19px, 5vw, 25px);
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      line-height: 1.3;
+      min-height: 1.4em;
+      z-index: 5;
+      pointer-events: none;
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.85), 0 0 24px var(--accent-soft);
+    }
+    .cursor {
+      display: inline-block;
+      width: 2px;
+      height: 1.05em;
+      background: #fff;
+      vertical-align: -0.15em;
+      margin-left: 3px;
+      animation: blink 0.9s steps(1) infinite;
+    }
+    @keyframes blink {
+      50% { opacity: 0; }
+    }
+
+    /* Угловые панели кнопок */
+    .corner-group {
+      position: fixed;
+      top: calc(var(--safe-top) + 14px);
+      z-index: 12;
+      display: flex;
+      gap: 8px;
+      transition: opacity 0.25s ease;
+    }
+    .corner-group.left {
+      left: calc(var(--safe-left) + 12px);
+    }
+    .corner-group.right {
+      right: calc(var(--safe-right) + 12px);
+    }
+
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(16, 14, 22, 0.76);
+      color: var(--fg);
+      font-size: 16px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+    .icon-btn:hover {
+      border-color: rgba(255, 255, 255, 0.28);
+      background: rgba(24, 20, 32, 0.88);
+    }
+    .icon-btn:active {
+      transform: scale(0.92);
+    }
+    .icon-btn.playing {
+      border-color: var(--accent);
+      box-shadow: 0 0 18px var(--accent-soft), 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+    .icon-btn.hidden {
+      display: none;
+    }
+
+    /* Нижнее окно bloom.py — main() */
+    .code-card {
+      position: fixed;
+      bottom: calc(var(--safe-bottom) + 16px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(calc(100% - 28px), 420px);
+      height: 178px;
+      z-index: 8;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.52;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68);
+      transition: opacity 0.3s ease, transform 0.3s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    body.ny-mode .code-card {
+      box-shadow: 0 14px 38px rgba(0, 0, 0, 0.7), 0 0 26px rgba(255, 212, 112, 0.08);
+    }
+    .code-card.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-50%) translateY(14px);
+    }
+    .code-card.interactive {
+      cursor: pointer;
+    }
+    .code-card.interactive:hover {
+      border-color: rgba(255, 224, 178, 0.38);
+    }
+    .code-card.done {
+      border-color: rgba(255, 214, 112, 0.45);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72), 0 0 28px rgba(255, 212, 112, 0.16);
+    }
+    .code-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      background: rgba(24, 22, 32, 0.92);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      color: #a49cb3;
+      font-size: 11px;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot.r { background: #ff5f57; }
+    .dot.y { background: #febc2e; }
+    .dot.g { background: #28c840; }
+    .code-title {
+      margin-left: 8px;
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .code-hint-pill {
+      font-size: 9.5px;
+      color: #ffd98a;
+      background: rgba(255, 212, 112, 0.12);
+      border: 1px solid rgba(255, 212, 112, 0.28);
+      border-radius: 999px;
+      padding: 2px 7px;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    .code-hint-pill.hidden {
+      display: none;
+    }
+    .code-card.done .code-hint-pill {
+      background: rgba(255, 212, 112, 0.24);
+      border-color: rgba(255, 212, 112, 0.65);
+      animation: pillPulse 1.8s ease-in-out infinite;
+    }
+    @keyframes pillPulse {
+      0%, 100% { transform: scale(1); opacity: 0.85; }
+      50% { transform: scale(1.06); opacity: 1; }
+    }
+
+    /* Мини-стрелочка, указывающая на кнопку письма */
+    .letter-pointer {
+      position: fixed;
+      bottom: calc(var(--safe-bottom) + 195px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(calc(100% - 28px), 420px);
+      display: flex;
+      justify-content: flex-end;
+      padding-right: 26px;
+      z-index: 9;
+      pointer-events: none;
+      opacity: 1;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+    .letter-pointer.hidden {
+      opacity: 0;
+      transform: translateX(-50%) translateY(6px);
+    }
+    .letter-pointer.hidden .letter-pointer-inner {
+      pointer-events: none;
+    }
+    .letter-pointer-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+      color: #ffd98a;
+      pointer-events: auto;
+      cursor: pointer;
+      filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 10px rgba(255, 214, 112, 0.45));
+      animation: pointerBounce 1.35s ease-in-out infinite;
+    }
+    .letter-pointer-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      color: #ffe9ad;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92);
+      padding-right: 8px;
+      white-space: nowrap;
+    }
+    .letter-pointer-arrow {
+      width: 20px;
+      height: 22px;
+    }
+    @keyframes pointerBounce {
+      0%, 100% { transform: translateY(0) rotate(-3deg); }
+      50% { transform: translateY(5px) rotate(1deg); }
+    }
+
+    .code-body {
+      padding: 6px 12px 8px;
+      height: 144px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+    .code-pinned {
+      flex-shrink: 0;
+      white-space: pre-wrap;
+      font-size: 10.2px;
+      line-height: 1.42;
+      padding-bottom: 5px;
+      margin-bottom: 4px;
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.11);
+    }
+    .code-scroll-wrap {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      touch-action: pan-y;
+      mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
+    }
+    .code-scroll-wrap::-webkit-scrollbar {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+    .code-inner {
+      white-space: pre;
+      padding-bottom: 12px;
+    }
+    .ln {
+      display: inline-block;
+      width: 22px;
+      color: #565066;
+      margin-right: 6px;
+      text-align: right;
+    }
+    .kw { color: #c792ea; }
+    .str { color: #c3e88d; }
+    .fn { color: #82aaff; }
+    .num { color: #f78c6c; }
+    .cm { color: #6f6a80; font-style: italic; }
+    .live { color: #ffd98a; }
+    .term-block {
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed rgba(255, 255, 255, 0.12);
+      color: #a4f5c7;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.45s ease, transform 0.45s ease;
+    }
+    .term-block.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Стартовый экран запуска (разблокировка звука в браузерах/Telegram) */
+    .start-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      background: radial-gradient(circle at 50% 45%, rgba(28, 12, 26, 0.68), rgba(5, 9, 20, 0.88));
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 24px;
+      transition: opacity 0.42s ease, visibility 0.42s ease;
+    }
+    .start-overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .start-btn {
+      padding: 15px 38px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: linear-gradient(135deg, rgba(255, 77, 148, 0.34), rgba(255, 212, 112, 0.18));
+      color: #fff;
+      font-family: var(--mono);
+      font-size: 16px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.6), 0 0 28px var(--accent-soft);
+      transition: transform 0.16s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .start-btn:hover {
+      border-color: rgba(255, 255, 255, 0.48);
+      transform: scale(1.03);
+    }
+    .start-btn:active {
+      transform: scale(0.95);
+    }
+    .start-sub {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #b7adc6;
+      letter-spacing: 0.03em;
+      opacity: 0.85;
+      text-align: center;
+    }
+
+    /* Баннер загаданного желания и интерактивных сообщений */
+    .wish-banner {
+      position: fixed;
+      top: 34%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.92);
+      z-index: 18;
+      pointer-events: none;
+      text-align: center;
+      padding: 12px 22px;
+      border-radius: 999px;
+      background: rgba(16, 12, 20, 0.86);
+      border: 1px solid rgba(255, 224, 140, 0.48);
+      color: #ffe9ad;
+      font-family: var(--mono);
+      font-size: clamp(13px, 3.6vw, 17px);
+      letter-spacing: 0.03em;
+      text-shadow: 0 0 18px rgba(255, 212, 112, 0.55);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55), 0 0 32px rgba(255, 212, 112, 0.18);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      opacity: 0;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+      max-width: calc(100% - 28px);
+      white-space: normal;
+      line-height: 1.35;
+    }
+    .wish-banner.visible {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    /* Модалка секретного письма */
+    .note-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 38;
+      background: rgba(4, 2, 6, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: calc(var(--safe-top) + 18px) 16px calc(var(--safe-bottom) + 18px);
+    }
+    .note-backdrop.open {
+      display: flex;
+      animation: noteFadeIn 0.25s ease;
+    }
+    @keyframes noteFadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .note-card {
+      width: min(100%, 390px);
+      max-height: 100%;
+      background: linear-gradient(165deg, rgba(22, 18, 28, 0.96), rgba(11, 10, 16, 0.96));
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 22px;
+      padding: 20px 20px 18px;
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.85), 0 0 36px var(--accent-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      animation: notePopIn 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    body.ny-mode .note-card {
+      border-color: rgba(255, 224, 150, 0.28);
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.86), 0 0 40px rgba(255, 212, 112, 0.14);
+    }
+    @keyframes notePopIn {
+      from { transform: translateY(18px) scale(0.95); opacity: 0; }
+      to { transform: translateY(0) scale(1); opacity: 1; }
+    }
+    .note-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .note-title {
+      font-family: var(--mono);
+      font-size: 14px;
+      font-weight: 600;
+      color: #ffe9ad;
+      letter-spacing: 0.03em;
+    }
+    .note-photo-wrap {
+      display: none;
+      width: 100%;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: #0b0b10;
+    }
+    .note-photo-wrap.visible {
+      display: block;
+    }
+    .note-photo {
+      display: block;
+      width: 100%;
+      max-height: 260px;
+      object-fit: contain;
+      background: #0b0b10;
+    }
+    .note-photo-fallback {
+      display: none;
+      padding: 18px 12px;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #9e96ab;
+    }
+    .note-photo-wrap.error .note-photo {
+      display: none;
+    }
+    .note-photo-wrap.error .note-photo-fallback {
+      display: block;
+    }
+    .note-text {
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.65;
+      color: #f3eaf2;
+      white-space: pre-wrap;
+      min-height: 54px;
+      padding: 8px 2px 4px;
+    }
+    .note-sign {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: #c8bfd6;
+      text-align: right;
+      border-top: 1px dashed rgba(255, 255, 255, 0.12);
+      padding-top: 10px;
+    }
+    .note-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Мини-история и слой «Сотри пальцем» в письме */
+    .note-scratch-wrap {
+      position: relative;
+      border-radius: 14px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      height: min(360px, 52vh);
+      min-height: 0;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .note-scratch-wrap.locked {
+      overflow: hidden;
+    }
+    .note-scratch-wrap::-webkit-scrollbar {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+    .note-content-inner {
+      min-height: 100%;
+      transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), filter 0.4s ease;
+    }
+    .note-content-inner.revealed {
+      animation: noteRevealPop 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .note-content-inner.slide-next {
+      animation: noteSlideInRight 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .note-content-inner.slide-prev {
+      animation: noteSlideInLeft 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes noteRevealPop {
+      0% { opacity: 0.65; transform: scale(0.94) translateY(8px); filter: blur(4px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0); }
+    }
+    @keyframes noteSlideInRight {
+      0% { opacity: 0.35; transform: translateX(22px); }
+      100% { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes noteSlideInLeft {
+      0% { opacity: 0.35; transform: translateX(-22px); }
+      100% { opacity: 1; transform: translateX(0); }
+    }
+    .note-scratch-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 4;
+      touch-action: none;
+      cursor: crosshair;
+      opacity: 1;
+      border-radius: 14px;
+      transition: opacity 0.28s ease;
+    }
+    .note-scratch-canvas.no-trans {
+      transition: none !important;
+    }
+    .note-scratch-canvas.cleared {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .note-scratch-fx {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 5;
+      pointer-events: none;
+      border-radius: 14px;
+    }
+    .note-slides-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #b7adc6;
+    }
+    .note-dots {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .note-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.22);
+      transition: width 0.2s ease, background 0.2s ease;
+    }
+    .note-dot.active {
+      width: 18px;
+      background: #ffd670;
+    }
+    .note-nav-btn {
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      color: #f6e7ef;
+      font-family: var(--mono);
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .note-nav-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    /* Общие кнопки модального окна письма */
+    .modal-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: #f6e7ef;
+      font-size: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .action-btn {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      color: #fff;
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.18s ease, border-color 0.18s ease;
+    }
+    .action-btn:active {
+      transform: scale(0.97);
+    }
+    .action-btn.primary {
+      background: linear-gradient(135deg, rgba(255, 77, 148, 0.42), rgba(255, 198, 92, 0.25));
+      border-color: rgba(255, 255, 255, 0.26);
+    }
+    .action-btn.small {
+      width: auto;
+      padding: 9px 12px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body class="ny-mode">
+  <!-- Невидимый измеритель реальных safe-area отступов для canvas -->
+  <div id="safeAreaProbe" aria-hidden="true" style="position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:var(--safe-top) 0 var(--safe-bottom);"></div>
+
+  <!-- Новогодняя гирлянда -->
+  <div class="garland" id="garland" aria-hidden="true"></div>
+
+  <!-- Полноэкранный 3D ASCII холст с зимним фоном и домиком -->
+  <canvas id="sceneCanvas"></canvas>
+
+  <!-- Заголовок -->
+  <header class="header" id="headerEl">
+    <span id="typed"></span><span class="cursor"></span>
+  </header>
+
+  <!-- Левые кнопки (Звук и Морфинг фигур) -->
+  <div class="corner-group left">
+    <button class="icon-btn" id="audioBtn" type="button" aria-label="Включить или выключить звук">♪</button>
+    <button class="icon-btn" id="shapeBtn" type="button" aria-label="Сменить 3D-фигуру">✿</button>
+  </div>
+
+  <!-- Правая кнопка (Повтор) -->
+  <div class="corner-group right">
+    <button class="icon-btn" id="restartBtn" type="button" aria-label="Перезапустить анимацию">↻</button>
+  </div>
+
+  <!-- Нижнее окно bloom.py -->
+  <div class="code-card interactive" id="codeCard" role="button" tabindex="0" aria-label="Открыть письмо">
+    <div class="code-top">
+      <span class="dot r"></span>
+      <span class="dot y"></span>
+      <span class="dot g"></span>
+      <span class="code-title">bloom.py — main()</span>
+      <span class="code-hint-pill" id="codeHintPill">письмо ↗</span>
+    </div>
+    <div class="code-body" id="codeBody">
+      <div class="code-pinned" id="codePinned"></div>
+      <div class="code-scroll-wrap" id="codeScrollWrap">
+        <div class="code-inner" id="codeInner"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Мини-стрелочка, указывающая на письмо (показывается после прокрутки кода) -->
+  <div class="letter-pointer hidden" id="letterPointer" aria-hidden="true">
+    <div class="letter-pointer-inner" id="letterPointerBtn">
+      <span class="letter-pointer-label">жми тут</span>
+      <svg class="letter-pointer-arrow" viewBox="0 0 24 26" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M7 2C12 4 15 9 14 21M14 21L8.5 15.5M14 21L19.5 15.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Стартовый экран -->
+  <div class="start-overlay" id="startOverlay">
+    <button class="start-btn" id="startBtn" type="button">открыть</button>
+    <div class="start-sub">включи звук ✦ погладь котиков на крыше</div>
+  </div>
+
+  <!-- Чистый HTML5 аудиоплеер без WebAudio-графа -->
+  <audio id="bgm" preload="metadata" playsinline="" loop=""></audio>
+
+  <!-- Баннер загаданного желания и интерактивных сообщений -->
+  <div class="wish-banner" id="wishBanner" aria-live="polite">пусть всё сбудется ✨</div>
+
+  <!-- Секретная записка-письмо -->
+  <div class="note-backdrop" id="noteBackdrop" role="dialog" aria-modal="true" aria-label="Секретная записка">
+    <div class="note-card">
+      <div class="note-head">
+        <div class="note-title" id="noteTitleView">маленькое письмо</div>
+        <button class="modal-close" id="closeNoteBtn" type="button" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="note-scratch-wrap" id="noteScratchWrap">
+        <canvas class="note-scratch-canvas" id="noteScratchCanvas"></canvas>
+        <canvas class="note-scratch-fx" id="noteScratchFxCanvas" aria-hidden="true"></canvas>
+        <div class="note-content-inner" id="noteContentInner">
+          <div class="note-photo-wrap" id="notePhotoWrap">
+            <img class="note-photo" id="notePhotoEl" alt="Фото к открытке" referrerpolicy="no-referrer">
+            <div class="note-photo-fallback" id="notePhotoFallback">фото не загрузилось</div>
+          </div>
+          <div class="note-text" id="noteTextView"></div>
+        </div>
+      </div>
+      <div class="note-slides-nav">
+        <button class="note-nav-btn" id="notePrevBtn" type="button">← назад</button>
+        <div class="note-dots" id="noteDots">
+          <span class="note-dot active"></span>
+          <span class="note-dot"></span>
+          <span class="note-dot"></span>
+        </div>
+        <button class="note-nav-btn" id="noteNextBtn" type="button">дальше →</button>
+      </div>
+      <div class="note-sign" id="noteSignView">- с теплом и лаской к моей девушке</div>
+      <div class="note-actions">
+        <button class="action-btn primary small" id="noteWishBtn" type="button" style="flex:1;">✨ Загадать желание</button>
+        <button class="action-btn small" id="noteRevealBtn" type="button">❄ Стереть</button>
+        <button class="action-btn small" id="noteCloseBtn2" type="button">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Встроенный JSON-конфиг -->
+  <script id="app-config" type="application/json">
+{
+  "version": 1798705583057,
+  "title": "для тебя, моя люпими еня",
+  "word": "люповь",
+  "shape": "enya",
+  "theme": "pine",
+  "customColor": "#ff4d94",
+  "showCode": true,
+  "showParticles": true,
+  "nyMode": true,
+  "nyFireworks": true,
+  "autoCycle": true,
+  "showNyCountdown": true,
+  "sinceDate": "2026-02-20",
+  "showTimer": true,
+  "distance": "1300",
+  "comment": "с наступающим новым годом моя прелесть",
+  "finalPrint": "пусть в 2027 тебя ждет тока радасть",
+  "useTgName": true,
+  "showNote": true,
+  "noteTitle": "маленькое письмо",
+  "noteText": "спасибо, что ты есть в этом году.(очин рад что мы познакомились БЛЯ Я ТОК ЩАС ОСОЗНАЛ ЧТО НУ ЭТО КАПЕЦ КАК МЫ ПОЗНАКОМИЛИСЬ)\nпусть 2027 принесёт тебе спокойствие, тёплых людей рядом и все те моменты, о которых ты мечтаешь. - короче будь со мной просто и все\n\nя рядом моя люпими еня ✨",
+  "noteSign": "- с теплом и лаской к моей девушке",
+  "noteImage": "https://i.pinimg.com/originals/7d/cf/69/7dcf691b0ea9c269f64a1428705e7810.jpg",
+  "note2Title": "за что я тебя ценю",
+  "note2Text": "за каждый день проведенный вместе, за каждое сообщение написанное тобой, за каждую совместную игру и посиделки в зв за всо! люплю тебя и ценю очин мая енушка !",
+  "note2Image": "https://i.pinimg.com/originals/63/69/8a/63698af343a2ea2a08b06391c850a4bc.jpg?nii=t",
+  "note3Title": "планы на 2027",
+  "note3Text": "больше тёплых вечеров и наших маленьких историй (хехехе). пусть этот год будет самым добри для тебя и очин хорошим - очин люплю тебя ",
+  "note3Image": "https://i.pinimg.com/736x/c6/e4/e0/c6e4e0d39afddd39a18ee5445f41797a.jpg",
+  "audioSrc": "music.mp3",
+  "startTime": 0,
+  "loop": true,
+  "volume": 0.2
+}
+  </script>
+
+  <script>
+  (function () {
+    "use strict";
+
+    // === КОНСТАНТЫ И ТЕМЫ ===
+    const SHAPES = ["flower", "heart", "tree", "enya"];
+    const SHAPE_LABELS = { flower: "Цветок", heart: "Сердце", tree: "Ёлка", enya: "еня" };
+    const SHAPE_NEXT_ICONS = { flower: "♡", heart: "🎄", tree: "Е", enya: "✿" };
+
+    const THEMES = {
+      rose:      { base: [62, 10, 34],  mid: [238, 62, 134], high: [255, 224, 240], hex: "#ff4d94" },
+      champagne: { base: [68, 42, 12],  mid: [238, 178, 72], high: [255, 246, 214], hex: "#f2c46d" },
+      pine:      { base: [10, 48, 30],  mid: [48, 198, 120], high: [220, 255, 232], hex: "#38d688" },
+      frost:     { base: [12, 34, 68],  mid: [82, 178, 255], high: [228, 246, 255], hex: "#66c9ff" }
+    };
+
+    const FW_PALETTE = [
+      "255,214,112",
+      "255,110,162",
+      "122,216,255",
+      "143,245,186",
+      "255,240,210",
+      "202,158,255"
+    ];
+
+    // === ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ===
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function sanitizeHex(hex) {
+      const m = String(hex || "").trim().match(/^#?([0-9a-fA-F]{6})$/);
+      return m ? "#" + m[1].toLowerCase() : "#ff4d94";
+    }
+
+    function hexToRgb(hex) {
+      const clean = sanitizeHex(hex).slice(1);
+      return [
+        parseInt(clean.slice(0, 2), 16),
+        parseInt(clean.slice(2, 4), 16),
+        parseInt(clean.slice(4, 6), 16)
+      ];
+    }
+
+    function sanitizeAudioSrc(src) {
+      const clean = String(src || "").trim();
+      if (!clean || /^blob:/i.test(clean) || /^javascript:/i.test(clean)) return "music.mp3";
+      return clean.slice(0, 120);
+    }
+
+    function sanitizeMediaUrl(url) {
+      const clean = String(url || "").trim();
+      if (!clean) return "";
+      if (/^(https?:\/\/|\.\/|\.\.\/|\/)/i.test(clean)) return clean;
+      if (/^[a-zA-Z0-9_\-./]+\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(clean)) return clean;
+      return "";
+    }
+
+    function formatDistanceLabel(raw) {
+      const clean = String(raw || "").trim();
+      if (!clean) return "1300 км";
+      return /(км|km)$/i.test(clean) ? clean : clean + " км";
+    }
+
+    function easeOutCubic(x) {
+      const c = Math.max(0, Math.min(1, x));
+      return 1 - Math.pow(1 - c, 3);
+    }
+
+    function easeInOutCubic(x) {
+      const c = Math.max(0, Math.min(1, x));
+      return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+    }
+
+    // === КОНФИГУРАЦИЯ И БЕЗОПАСНОЕ ЧТЕНИЕ ===
+    function sanitizeConfig(raw) {
+      const c = {
+        version: 2,
+        title: "для тебя:",
+        word: "длятебя",
+        shape: "flower",
+        theme: "rose",
+        customColor: "#ff4d94",
+        showCode: true,
+        showParticles: true,
+        nyMode: true,
+        nyFireworks: true,
+        autoCycle: false,
+        showNyCountdown: true,
+        sinceDate: "2026-02-14",
+        showTimer: true,
+        distance: "",
+        comment: "с наступающим новым годом",
+        finalPrint: "пусть в 2027 всё сбудется",
+        useTgName: false,
+        showNote: true,
+        noteTitle: "маленькое письмо",
+        noteText: "спасибо, что ты есть в этом году.\nпусть 2027 принесёт тебе спокойствие, тёплых людей рядом и все те моменты, о которых ты мечтаешь.\n\nя рядом ✨",
+        noteSign: "— с теплом",
+        noteImage: "",
+        note2Title: "за что я тебя ценю",
+        note2Text: "за твою лёгкость, за то, как ты умеешь рассмешить в любой момент, и за тепло, которое от тебя чувствуется даже на расстоянии.",
+        note2Image: "",
+        note3Title: "планы на 2027",
+        note3Text: "больше встреч, больше смеха, больше тёплых вечеров и наших маленьких историй. пусть этот год будет самым добрым для тебя ✨",
+        note3Image: "",
+        audioSrc: "music.mp3",
+        startTime: 0,
+        loop: true,
+        volume: 0.2
+      };
+      if (!raw || typeof raw !== "object") return c;
+      if (typeof raw.version === "number" && Number.isFinite(raw.version)) c.version = raw.version;
+      if (typeof raw.title === "string") c.title = raw.title.slice(0, 48);
+      if (typeof raw.word === "string") c.word = raw.word.slice(0, 32);
+      if (SHAPES.includes(raw.shape)) c.shape = raw.shape;
+      if (raw.theme === "custom" || Object.prototype.hasOwnProperty.call(THEMES, raw.theme)) c.theme = raw.theme;
+      if (typeof raw.customColor === "string") c.customColor = sanitizeHex(raw.customColor);
+      if (typeof raw.showCode === "boolean") c.showCode = raw.showCode;
+      if (typeof raw.showParticles === "boolean") c.showParticles = raw.showParticles;
+      if (typeof raw.nyMode === "boolean") c.nyMode = raw.nyMode;
+      if (typeof raw.nyFireworks === "boolean") c.nyFireworks = raw.nyFireworks;
+      if (typeof raw.autoCycle === "boolean") c.autoCycle = raw.autoCycle;
+      if (typeof raw.showNyCountdown === "boolean") c.showNyCountdown = raw.showNyCountdown;
+      if (typeof raw.sinceDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.sinceDate.trim())) {
+        c.sinceDate = raw.sinceDate.trim();
+      } else if (raw.sinceDate === "") {
+        c.sinceDate = "";
+      }
+      if (typeof raw.showTimer === "boolean") c.showTimer = raw.showTimer;
+      if (typeof raw.distance === "string") c.distance = raw.distance.slice(0, 40);
+      if (typeof raw.comment === "string") c.comment = raw.comment.slice(0, 64);
+      if (typeof raw.finalPrint === "string") c.finalPrint = raw.finalPrint.slice(0, 64);
+      if (typeof raw.useTgName === "boolean") c.useTgName = raw.useTgName;
+      if (typeof raw.showNote === "boolean") c.showNote = raw.showNote;
+      if (typeof raw.noteTitle === "string") c.noteTitle = raw.noteTitle.slice(0, 48);
+      if (typeof raw.noteText === "string") c.noteText = raw.noteText.slice(0, 420);
+      if (typeof raw.noteSign === "string") c.noteSign = raw.noteSign.slice(0, 40);
+      if (typeof raw.noteImage === "string") c.noteImage = sanitizeMediaUrl(raw.noteImage).slice(0, 240);
+      if (typeof raw.note2Title === "string") c.note2Title = raw.note2Title.slice(0, 48);
+      if (typeof raw.note2Text === "string") c.note2Text = raw.note2Text.slice(0, 420);
+      if (typeof raw.note2Image === "string") c.note2Image = sanitizeMediaUrl(raw.note2Image).slice(0, 240);
+      if (typeof raw.note3Title === "string") c.note3Title = raw.note3Title.slice(0, 48);
+      if (typeof raw.note3Text === "string") c.note3Text = raw.note3Text.slice(0, 420);
+      if (typeof raw.note3Image === "string") c.note3Image = sanitizeMediaUrl(raw.note3Image).slice(0, 240);
+      if (typeof raw.audioSrc === "string") c.audioSrc = sanitizeAudioSrc(raw.audioSrc);
+      if (typeof raw.startTime === "number" && Number.isFinite(raw.startTime) && raw.startTime >= 0) {
+        c.startTime = raw.startTime;
+      }
+      if (typeof raw.loop === "boolean") c.loop = raw.loop;
+      if (typeof raw.volume === "number" && Number.isFinite(raw.volume)) {
+        c.volume = Math.max(0, Math.min(1, raw.volume));
+      }
+      return c;
+    }
+
+    const DEFAULT_CONFIG_RAW = (() => {
+      try {
+        const el = document.getElementById("app-config");
+        return el && el.textContent ? el.textContent.trim() : "";
+      } catch (e) {
+        return "";
+      }
+    })();
+
+    const DEFAULT_CONFIG = Object.assign(sanitizeConfig(null), (() => {
+      try {
+        if (DEFAULT_CONFIG_RAW) {
+          const parsed = JSON.parse(DEFAULT_CONFIG_RAW);
+          return parsed && typeof parsed === "object" ? sanitizeConfig(parsed) : {};
+        }
+      } catch (e) { /* игнорируем битый JSON */ }
+      return {};
+    })());
+
+    const state = sanitizeConfig(DEFAULT_CONFIG);
+
+    // === TELEGRAM MINI APP ИНТЕГРАЦИЯ ===
+    function getTg() {
+      return window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    }
+
+    function initTelegram() {
+      const tg = getTg();
+      if (!tg) return;
+      try {
+        tg.ready();
+        if (typeof tg.expand === "function") tg.expand();
+        if (typeof tg.disableVerticalSwipes === "function") tg.disableVerticalSwipes();
+        if (typeof tg.setHeaderColor === "function") tg.setHeaderColor("#050914");
+        if (typeof tg.setBackgroundColor === "function") tg.setBackgroundColor("#050914");
+        if (typeof tg.setBottomBarColor === "function") tg.setBottomBarColor("#050914");
+        if (typeof tg.onEvent === "function") {
+          tg.onEvent("viewportChanged", () => {
+            resize();
+          });
+        }
+      } catch (e) { /* старые версии SDK */ }
+    }
+
+    function hapticImpact(style) {
+      const tg = getTg();
+      try {
+        if (tg && tg.HapticFeedback && typeof tg.HapticFeedback.impactOccurred === "function") {
+          tg.HapticFeedback.impactOccurred(style || "light");
+        }
+      } catch (e) { /* ignore */ }
+    }
+
+    function hapticNotify(type) {
+      const tg = getTg();
+      try {
+        if (tg && tg.HapticFeedback && typeof tg.HapticFeedback.notificationOccurred === "function") {
+          tg.HapticFeedback.notificationOccurred(type || "success");
+        }
+      } catch (e) { /* ignore */ }
+    }
+
+    function getEffectiveTitle() {
+      const base = state.title || "для тебя:";
+      if (!state.useTgName) return base;
+      const tg = getTg();
+      const firstName = tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.first_name;
+      if (!firstName) return base;
+      return "для тебя, " + firstName + ":";
+    }
+
+    // === DOM-ССЫЛКИ ===
+    const safeAreaProbe = document.getElementById("safeAreaProbe");
+    const headerEl = document.getElementById("headerEl");
+    const garlandEl = document.getElementById("garland");
+    const canvas = document.getElementById("sceneCanvas");
+    const ctx = canvas.getContext("2d");
+    const typedEl = document.getElementById("typed");
+    const audioBtn = document.getElementById("audioBtn");
+    const shapeBtn = document.getElementById("shapeBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const codeCard = document.getElementById("codeCard");
+    const codePinned = document.getElementById("codePinned");
+    const codeScrollWrap = document.getElementById("codeScrollWrap");
+    const codeInner = document.getElementById("codeInner");
+    const codeHintPill = document.getElementById("codeHintPill");
+    const letterPointer = document.getElementById("letterPointer");
+    const letterPointerBtn = document.getElementById("letterPointerBtn");
+    const startOverlay = document.getElementById("startOverlay");
+    const startBtn = document.getElementById("startBtn");
+    const bgm = document.getElementById("bgm");
+    const wishBanner = document.getElementById("wishBanner");
+
+    const noteBackdrop = document.getElementById("noteBackdrop");
+    const closeNoteBtn = document.getElementById("closeNoteBtn");
+    const noteTitleView = document.getElementById("noteTitleView");
+    const noteScratchWrap = document.getElementById("noteScratchWrap");
+    const noteScratchCanvas = document.getElementById("noteScratchCanvas");
+    const noteScratchFxCanvas = document.getElementById("noteScratchFxCanvas");
+    const noteContentInner = document.getElementById("noteContentInner");
+    const notePhotoWrap = document.getElementById("notePhotoWrap");
+    const notePhotoEl = document.getElementById("notePhotoEl");
+    const noteTextView = document.getElementById("noteTextView");
+    const noteSignView = document.getElementById("noteSignView");
+    const noteWishBtn = document.getElementById("noteWishBtn");
+    const noteRevealBtn = document.getElementById("noteRevealBtn");
+    const noteCloseBtn2 = document.getElementById("noteCloseBtn2");
+    const notePrevBtn = document.getElementById("notePrevBtn");
+    const noteNextBtn = document.getElementById("noteNextBtn");
+    const noteDots = document.getElementById("noteDots");
+
+    // === ГЕНЕРАЦИЯ ГИРЛЯНДЫ ===
+    function buildGarland() {
+      const colors = ["#ffd670", "#ff6ea2", "#7ad8ff", "#8ff5ba", "#ffe8c2"];
+      const count = 16;
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < count; i++) {
+        const b = document.createElement("span");
+        b.className = "bulb";
+        b.style.setProperty("--bulb-color", colors[i % colors.length]);
+        b.style.setProperty("--tw-dur", (1.8 + (i % 4) * 0.45).toFixed(2) + "s");
+        b.style.setProperty("--tw-delay", ((i * 0.27) % 2.2).toFixed(2) + "s");
+        frag.appendChild(b);
+      }
+      garlandEl.innerHTML = "";
+      garlandEl.appendChild(frag);
+    }
+
+    // === ПАЛИТРА И ТОСТ ===
+    const shadeLut = new Array(256);
+    const flowerRoseLut = new Array(256);
+    const heartLut = new Array(256);
+    const treeLut = new Array(256);
+    const trunkLut = new Array(256);
+    const enyaLut = new Array(256);
+    let accentRgb = [56, 214, 136];
+    let wordChars = Array.from("люповь");
+
+    function buildRampLut(target, base, mid, high) {
+      for (let i = 0; i < 256; i++) {
+        const s = i / 255;
+        let r, g, b;
+        if (s < 0.65) {
+          const k = s / 0.65;
+          r = base[0] + (mid[0] - base[0]) * k;
+          g = base[1] + (mid[1] - base[1]) * k;
+          b = base[2] + (mid[2] - base[2]) * k;
+        } else {
+          const k = (s - 0.65) / 0.35;
+          r = mid[0] + (high[0] - mid[0]) * k;
+          g = mid[1] + (high[1] - mid[1]) * k;
+          b = mid[2] + (high[2] - mid[2]) * k;
+        }
+        target[i] = "rgb(" + Math.round(r) + "," + Math.round(g) + "," + Math.round(b) + ")";
+      }
+    }
+
+    function rebuildPalette() {
+      let pal = THEMES[state.theme];
+      if (!pal) {
+        const rgb = hexToRgb(state.customColor);
+        pal = {
+          base: [Math.round(rgb[0] * 0.26), Math.round(rgb[1] * 0.22), Math.round(rgb[2] * 0.28)],
+          mid: rgb,
+          high: [
+            Math.min(255, Math.round(rgb[0] + (255 - rgb[0]) * 0.78)),
+            Math.min(255, Math.round(rgb[1] + (255 - rgb[1]) * 0.78)),
+            Math.min(255, Math.round(rgb[2] + (255 - rgb[2]) * 0.78))
+          ],
+          hex: sanitizeHex(state.customColor)
+        };
+      }
+      accentRgb = pal.mid;
+      document.documentElement.style.setProperty("--accent", pal.hex);
+      document.documentElement.style.setProperty(
+        "--accent-soft",
+        "rgba(" + pal.mid[0] + "," + pal.mid[1] + "," + pal.mid[2] + ",0.24)"
+      );
+      buildRampLut(shadeLut, pal.base, pal.mid, pal.high);
+      buildRampLut(flowerRoseLut, [74, 14, 42], [248, 86, 152], [255, 232, 244]);
+      buildRampLut(heartLut, [74, 8, 28], [244, 48, 108], [255, 224, 236]);
+      buildRampLut(treeLut, [8, 42, 24], [38, 188, 102], [208, 255, 220]);
+      buildRampLut(trunkLut, [42, 22, 12], [116, 68, 38], [186, 134, 86]);
+      buildRampLut(enyaLut, [66, 20, 48], [255, 118, 178], [255, 242, 214]);
+    }
+
+    function getSafeInsets() {
+      let top = 0, bottom = 0;
+      if (safeAreaProbe) {
+        const cs = getComputedStyle(safeAreaProbe);
+        top = parseFloat(cs.paddingTop) || 0;
+        bottom = parseFloat(cs.paddingBottom) || 0;
+      }
+      return { top, bottom };
+    }
+
+    // === СОСТОЯНИЕ АНИМАЦИИ И МОРФИНГА ===
+    let hasStarted = false;
+    let animStartMs = performance.now();
+    let typingTimer = null;
+    let uptimeInterval = null;
+    let uptimeSpanEl = null;
+    let nySpanEl = null;
+    let shapeSpanEl = null;
+    let wordSpanEl = null;
+    let distSpanEl = null;
+    let termBlockEl = null;
+    let termReached = false;
+    let codeUserScrolled = false;
+    let wishBannerTimer = null;
+    let noteTypingTimer = null;
+
+    let fromShape = state.shape;
+    let toShape = state.shape;
+    let morphT = 1;
+    let lastShapeSwitchMs = performance.now();
+    let autoYaw = 0;
+    let dragYaw = 0;
+    let dragPitch = 0;
+    let velYaw = 0;
+    let hoverYaw = 0;
+    let hoverPitch = 0;
+    let mouseTargetX = 0;
+    let mouseTargetY = 0;
+    let isPointerDown = false;
+    let springScaleOff = 0;
+    let springScaleVel = 0;
+
+    function updateShapeBtnUI() {
+      const next = SHAPES[(SHAPES.indexOf(toShape) + 1) % SHAPES.length];
+      shapeBtn.textContent = SHAPE_NEXT_ICONS[toShape] || "✿";
+      shapeBtn.setAttribute("aria-label", "Переключить на: " + (SHAPE_LABELS[next] || next));
+    }
+
+    // === ПЕЧАТЬ ЗАГОЛОВКА ===
+    function startTyping() {
+      if (typingTimer) clearTimeout(typingTimer);
+      typedEl.textContent = "";
+      const chars = Array.from(getEffectiveTitle());
+      let i = 0;
+      const tick = () => {
+        if (i < chars.length) {
+          typedEl.textContent += chars[i++];
+          typingTimer = setTimeout(tick, 115);
+        }
+      };
+      typingTimer = setTimeout(tick, 220);
+    }
+
+    // === ЖИВОЙ КОД bloom.py ===
+    function formatUptime() {
+      if (!state.sinceDate) return "";
+      const start = new Date(state.sinceDate + "T00:00:00");
+      if (isNaN(start.getTime())) return "";
+      const diff = Math.max(0, Date.now() - start.getTime());
+      const days = Math.floor(diff / 86400000);
+      const hrs = Math.floor((diff % 86400000) / 3600000);
+      const mins = Math.floor((diff % 3600000) / 60000);
+      const secs = Math.floor((diff % 60000) / 1000);
+      return days + "d " + String(hrs).padStart(2, "0") + ":" + String(mins).padStart(2, "0") + ":" + String(secs).padStart(2, "0");
+    }
+
+    function formatNyCountdown() {
+      const now = new Date();
+      if (now.getMonth() === 0 && now.getDate() <= 7) {
+        return "с новым годом!";
+      }
+      const next = new Date(now.getFullYear() + 1, 0, 1, 0, 0, 0);
+      const diff = Math.max(0, next.getTime() - now.getTime());
+      const days = Math.floor(diff / 86400000);
+      const hrs = Math.floor((diff % 86400000) / 3600000);
+      const mins = Math.floor((diff % 3600000) / 60000);
+      const secs = Math.floor((diff % 60000) / 1000);
+      return days + "d " + String(hrs).padStart(2, "0") + ":" + String(mins).padStart(2, "0") + ":" + String(secs).padStart(2, "0");
+    }
+
+    function updateUptimeSpanOnly() {
+      if (uptimeSpanEl) uptimeSpanEl.textContent = formatUptime();
+    }
+
+    function updateNyCountdownSpanOnly() {
+      if (nySpanEl) nySpanEl.textContent = formatNyCountdown();
+    }
+
+    function updateShapeSpanOnly() {
+      if (shapeSpanEl) shapeSpanEl.textContent = toShape;
+    }
+
+    function renderCodeCard() {
+      const safeWord = escapeHtml(state.word || "длятебя");
+      const safeComment = escapeHtml(state.comment);
+      const safeDist = escapeHtml(formatDistanceLabel(state.distance));
+      const safePrint = escapeHtml(state.finalPrint || "пусть всё сбудется");
+
+      // Закреплённые живые переменные — всегда видны над прокруткой функций
+      const pinnedLines = [];
+      if (safeComment) pinnedLines.push('<span class="cm"># ' + safeComment + '</span>');
+      pinnedLines.push(
+        'WORD=<span class="str">"<span id="liveWordSpan" class="live">' + safeWord + '</span>"</span>' +
+        ' · SHAPE=<span class="str">"<span id="liveShapeSpan" class="live">' + escapeHtml(toShape) + '</span>"</span>'
+      );
+      const timersRow = [];
+      if (state.showTimer && state.sinceDate) {
+        timersRow.push('UP=<span class="str">"<span id="liveUptimeSpan" class="live">' + formatUptime() + '</span>"</span>');
+      }
+      if (state.showNyCountdown) {
+        timersRow.push('NY=<span class="str">"<span id="liveNySpan" class="live">' + formatNyCountdown() + '</span>"</span>');
+      }
+      if (timersRow.length) pinnedLines.push(timersRow.join(" · "));
+      if (state.distance && state.distance.trim()) {
+        pinnedLines.push('DIST=<span class="str">"<span id="liveDistSpan" class="live">' + safeDist + '</span>"</span>');
+      }
+      if (codePinned) {
+        codePinned.innerHTML = pinnedLines.map((l) => "<div>" + l + "</div>").join("");
+      }
+
+      const lines = [];
+      lines.push('<span class="kw">import</span> math, random');
+      lines.push('TIERS = [(<span class="num">5</span>, .<span class="num">46</span>), (<span class="num">6</span>, .<span class="num">76</span>), (<span class="num">6</span>, <span class="num">1.12</span>)]');
+      lines.push('');
+      lines.push('<span class="kw">def</span> <span class="fn">petal</span>(tier, i, u, v, bloom):');
+      lines.push('    k, length = TIERS[tier]');
+      lines.push('    phi = <span class="num">2</span> * math.pi * i / k + tier * <span class="num">0.52</span>');
+      lines.push('    tilt = mix(<span class="num">0.22</span>, <span class="num">0.34</span> + tier * <span class="num">0.29</span>, bloom)');
+      lines.push('    <span class="kw">return</span> rotate(phi, along(u * length, tilt), v)');
+      lines.push('');
+      lines.push('<span class="kw">def</span> <span class="fn">morph</span>(src, dst, k):');
+      lines.push('    <span class="kw">return</span> swirl(lerp(src, dst, k), k)');
+      lines.push('');
+      lines.push('<span class="kw">def</span> <span class="fn">shade</span>(n, light=(-<span class="num">0.45</span>, <span class="num">0.55</span>, <span class="num">0.70</span>)):');
+      lines.push('    diff = max(<span class="num">0.0</span>, dot(n, light))');
+      lines.push('    <span class="kw">return</span> <span class="num">0.14</span> + <span class="num">0.72</span> * diff');
+      lines.push('');
+      lines.push('<span class="kw">def</span> <span class="fn">render</span>(screen, t):');
+      lines.push('    bloom = ease(t / <span class="num">4.2</span>)');
+      lines.push('    <span class="kw">return</span> draw_scene(SHAPE, WORD, bloom)');
+
+      const linesHtml = lines
+        .map((l, i) => '<div><span class="ln">' + String(i + 1).padStart(2, " ") + '</span>' + l + '</div>')
+        .join("");
+      const termHtml =
+        '<div class="term-block' + (termReached ? " visible" : "") + '" id="termBlock">' +
+        '<div>&gt;&gt;&gt; print("' + safePrint + '")</div>' +
+        '<div>' + safePrint + '</div>' +
+        '</div>';
+
+      codeInner.style.transform = "";
+      codeInner.innerHTML = linesHtml + termHtml;
+      uptimeSpanEl = document.getElementById("liveUptimeSpan");
+      nySpanEl = document.getElementById("liveNySpan");
+      shapeSpanEl = document.getElementById("liveShapeSpan");
+      wordSpanEl = document.getElementById("liveWordSpan");
+      distSpanEl = document.getElementById("liveDistSpan");
+      termBlockEl = document.getElementById("termBlock");
+    }
+
+    function updateLetterPointerVisibility() {
+      if (!letterPointer) return;
+      const shouldShow = Boolean(state.showCode && state.showNote && termReached);
+      letterPointer.classList.toggle("hidden", !shouldShow);
+    }
+
+    function applyAppearance() {
+      wordChars = Array.from((state.word || "люповь").trim() || "люповь");
+      rebuildPalette();
+      codeCard.classList.toggle("hidden", !state.showCode);
+      codeCard.classList.toggle("interactive", Boolean(state.showNote));
+      codeHintPill.classList.toggle("hidden", !state.showNote);
+      updateLetterPointerVisibility();
+      document.body.classList.toggle("ny-mode", Boolean(state.nyMode));
+      renderCodeCard();
+      resize();
+    }
+
+    // === ЧИСТЫЙ HTML5 АУДИОПЛЕЕР ===
+    let pendingSeekSec = null;
+    let userPaused = false;
+    let audioWaitingGesture = false;
+    let audioSourceFailed = false;
+    let lastFailedAudioSrc = "";
+
+    // === ЗВУКОВЫЕ ЭФФЕКТЫ (Web Audio API с учётом громкости и паузы) ===
+    let sfxCtx = null;
+    function getSfxCtx() {
+      if (!sfxCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) sfxCtx = new AC();
+      }
+      if (sfxCtx && sfxCtx.state === "suspended") {
+        sfxCtx.resume().catch(() => {});
+      }
+      return sfxCtx;
+    }
+
+    function getSfxGain(base) {
+      const vol = Number.isFinite(state.volume) ? state.volume : 0;
+      if (userPaused || vol <= 0.001) return 0;
+      return base * Math.min(1.5, vol * 2.0);
+    }
+
+    function playMorphSfx(shapeName) {
+      try {
+        const peak = getSfxGain(0.055);
+        if (peak <= 0) return;
+        const ctxA = getSfxCtx();
+        if (!ctxA) return;
+        const now = ctxA.currentTime;
+        const chords = {
+          flower: [523.25, 659.25, 783.99, 1046.50],
+          heart:  [587.33, 739.99, 880.00],
+          tree:   [659.25, 783.99, 1046.50],
+          enya:   [698.46, 880.00, 1046.50, 1318.51]
+        };
+        const notes = chords[shapeName] || chords.flower;
+        notes.forEach((freq, idx) => {
+          const osc = ctxA.createOscillator();
+          const gain = ctxA.createGain();
+          osc.type = shapeName === "tree" ? "triangle" : "sine";
+          osc.frequency.setValueAtTime(freq, now + idx * 0.055);
+          gain.gain.setValueAtTime(0.0001, now + idx * 0.055);
+          gain.gain.exponentialRampToValueAtTime(peak, now + idx * 0.055 + 0.025);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.055 + 0.55);
+          osc.connect(gain);
+          gain.connect(ctxA.destination);
+          osc.start(now + idx * 0.055);
+          osc.stop(now + idx * 0.055 + 0.6);
+        });
+      } catch (e) { /* звук заблокирован */ }
+    }
+
+    function playCatMeowSfx(isBlackCat) {
+      try {
+        const peak = getSfxGain(0.06);
+        if (peak <= 0) return;
+        const ctxA = getSfxCtx();
+        if (!ctxA) return;
+        const now = ctxA.currentTime;
+        const osc = ctxA.createOscillator();
+        const gain = ctxA.createGain();
+        const base = isBlackCat ? 560 : 720;
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(base, now);
+        osc.frequency.exponentialRampToValueAtTime(base * 1.38, now + 0.09);
+        osc.frequency.exponentialRampToValueAtTime(base * 0.86, now + 0.28);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(peak, now + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.30);
+        osc.connect(gain);
+        gain.connect(ctxA.destination);
+        osc.start(now);
+        osc.stop(now + 0.32);
+      } catch (e) { /* ignore */ }
+    }
+
+    function playGiftPopSfx() {
+      try {
+        const peak = getSfxGain(0.05);
+        if (peak <= 0) return;
+        const ctxA = getSfxCtx();
+        if (!ctxA) return;
+        const now = ctxA.currentTime;
+        [523.25, 783.99, 1046.5, 1318.51].forEach((freq, i) => {
+          const osc = ctxA.createOscillator();
+          const gain = ctxA.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now + i * 0.045);
+          gain.gain.setValueAtTime(0.0001, now + i * 0.045);
+          gain.gain.exponentialRampToValueAtTime(peak, now + i * 0.045 + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.045 + 0.35);
+          osc.connect(gain);
+          gain.connect(ctxA.destination);
+          osc.start(now + i * 0.045);
+          osc.stop(now + i * 0.045 + 0.38);
+        });
+      } catch (e) { /* ignore */ }
+    }
+
+    function playFlowerChimeSfx(step) {
+      try {
+        const peak = getSfxGain(0.048);
+        if (peak <= 0) return;
+        const ctxA = getSfxCtx();
+        if (!ctxA) return;
+        const now = ctxA.currentTime;
+        const scale = [587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66];
+        const f1 = scale[step % scale.length];
+        const f2 = f1 * 1.25;
+        [f1, f2].forEach((freq, i) => {
+          const osc = ctxA.createOscillator();
+          const gain = ctxA.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now + i * 0.05);
+          gain.gain.setValueAtTime(0.0001, now + i * 0.05);
+          gain.gain.exponentialRampToValueAtTime(peak, now + i * 0.05 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.05 + 0.6);
+          osc.connect(gain);
+          gain.connect(ctxA.destination);
+          osc.start(now + i * 0.05);
+          osc.stop(now + i * 0.05 + 0.64);
+        });
+      } catch (e) { /* ignore */ }
+    }
+
+    function playBridgeSparkSfx() {
+      try {
+        const peak = getSfxGain(0.045);
+        if (peak <= 0) return;
+        const ctxA = getSfxCtx();
+        if (!ctxA) return;
+        const now = ctxA.currentTime;
+        const osc = ctxA.createOscillator();
+        const gain = ctxA.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(440, now);
+        osc.frequency.exponentialRampToValueAtTime(987.77, now + 0.65);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(peak, now + 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
+        osc.connect(gain);
+        gain.connect(ctxA.destination);
+        osc.start(now);
+        osc.stop(now + 0.75);
+      } catch (e) { /* ignore */ }
+    }
+
+    function playHouseSwitchSfx(isOn) {
+      try {
+        const peak = getSfxGain(0.045);
+        if (peak <= 0) return;
+        const ctxA = getSfxCtx();
+        if (!ctxA) return;
+        const now = ctxA.currentTime;
+        const osc = ctxA.createOscillator();
+        const gain = ctxA.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(isOn ? 520 : 340, now);
+        osc.frequency.exponentialRampToValueAtTime(isOn ? 780 : 210, now + 0.14);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(peak, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+        osc.connect(gain);
+        gain.connect(ctxA.destination);
+        osc.start(now);
+        osc.stop(now + 0.18);
+      } catch (e) { /* ignore */ }
+    }
+
+    function playBridgeCollideSfx() {
+      try {
+        const peak = getSfxGain(0.06);
+        if (peak <= 0) return;
+        const ctxA = getSfxCtx();
+        if (!ctxA) return;
+        const now = ctxA.currentTime;
+        [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((freq, i) => {
+          const osc = ctxA.createOscillator();
+          const gain = ctxA.createGain();
+          osc.type = i % 2 === 0 ? "sine" : "triangle";
+          osc.frequency.setValueAtTime(freq, now + i * 0.04);
+          gain.gain.setValueAtTime(0.0001, now + i * 0.04);
+          gain.gain.exponentialRampToValueAtTime(peak, now + i * 0.04 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.04 + 0.48);
+          osc.connect(gain);
+          gain.connect(ctxA.destination);
+          osc.start(now + i * 0.04);
+          osc.stop(now + i * 0.04 + 0.52);
+        });
+      } catch (e) { /* ignore */ }
+    }
+
+    function playSantaBellsSfx() {
+      try {
+        const peak = getSfxGain(0.042);
+        if (peak <= 0) return;
+        const ctxA = getSfxCtx();
+        if (!ctxA) return;
+        const now = ctxA.currentTime;
+        [1046.5, 1318.51, 1567.98, 2093.0].forEach((freq, i) => {
+          const osc = ctxA.createOscillator();
+          const gain = ctxA.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now + i * 0.055);
+          gain.gain.setValueAtTime(0.0001, now + i * 0.055);
+          gain.gain.exponentialRampToValueAtTime(peak, now + i * 0.055 + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.055 + 0.36);
+          osc.connect(gain);
+          gain.connect(ctxA.destination);
+          osc.start(now + i * 0.055);
+          osc.stop(now + i * 0.055 + 0.4);
+        });
+      } catch (e) { /* ignore */ }
+    }
+
+    // === ВСТРОЕННАЯ НОВОГОДНЯЯ МЕЛОДИЯ-ШКАТУЛКА ===
+    const NY_MELODY = [
+      [659.25, 0.30], [659.25, 0.30], [659.25, 0.60],
+      [659.25, 0.30], [659.25, 0.30], [659.25, 0.60],
+      [659.25, 0.30], [783.99, 0.30], [523.25, 0.42], [587.33, 0.18], [659.25, 0.90],
+      [0, 0.25],
+      [698.46, 0.30], [698.46, 0.30], [698.46, 0.42], [698.46, 0.18],
+      [698.46, 0.30], [659.25, 0.30], [659.25, 0.30], [659.25, 0.15], [659.25, 0.15],
+      [659.25, 0.30], [587.33, 0.30], [587.33, 0.30], [659.25, 0.30],
+      [587.33, 0.60], [783.99, 0.60],
+      [0, 0.25]
+    ];
+    let nyMusicTimer = null;
+    let nyMusicStep = 0;
+    let nyMusicPlaying = false;
+
+    function scheduleNextNyNote() {
+      if (!nyMusicPlaying) return;
+      const [freq, dur] = NY_MELODY[nyMusicStep % NY_MELODY.length];
+      nyMusicStep++;
+      const volRaw = Number.isFinite(state.volume) ? state.volume : 0;
+      const vol = Math.min(0.14, Math.max(0, volRaw) * 0.22);
+      if (freq > 0 && !userPaused && vol > 0.0005) {
+        const ctxA = getSfxCtx();
+        if (ctxA) {
+          try {
+            const now = ctxA.currentTime;
+            const osc = ctxA.createOscillator();
+            const bell = ctxA.createOscillator();
+            const gain = ctxA.createGain();
+            osc.type = "triangle";
+            bell.type = "sine";
+            osc.frequency.setValueAtTime(freq, now);
+            bell.frequency.setValueAtTime(freq * 2, now);
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.exponentialRampToValueAtTime(vol, now + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + dur * 1.15);
+            osc.connect(gain);
+            bell.connect(gain);
+            gain.connect(ctxA.destination);
+            osc.start(now);
+            bell.start(now);
+            osc.stop(now + dur * 1.2);
+            bell.stop(now + dur * 1.2);
+          } catch (e) { /* ignore */ }
+        }
+      }
+      nyMusicTimer = setTimeout(scheduleNextNyNote, dur * 1000);
+    }
+
+    function startNyMusic() {
+      if (nyMusicPlaying) return;
+      nyMusicPlaying = true;
+      audioWaitingGesture = false;
+      scheduleNextNyNote();
+      updateAudioButtons();
+    }
+
+    function stopNyMusic() {
+      nyMusicPlaying = false;
+      if (nyMusicTimer) {
+        clearTimeout(nyMusicTimer);
+        nyMusicTimer = null;
+      }
+      updateAudioButtons();
+    }
+
+    function updateAudioButtons() {
+      const playing = (!bgm.paused && !bgm.ended) || nyMusicPlaying;
+      audioBtn.classList.toggle("playing", playing);
+      if (playing) {
+        audioBtn.textContent = "🔊";
+      } else if (audioWaitingGesture || !hasStarted) {
+        audioBtn.textContent = "♪";
+      } else {
+        audioBtn.textContent = "▶";
+      }
+    }
+
+    function loadAudioSource(src) {
+      const target = src || "music.mp3";
+      audioSourceFailed = false;
+      lastFailedAudioSrc = "";
+      bgm.loop = Boolean(state.loop);
+      bgm.volume = Math.max(0, Math.min(1, state.volume));
+      pendingSeekSec = state.startTime > 0 ? state.startTime : null;
+      bgm.src = target;
+      try { bgm.load(); } catch (e) { /* ignore */ }
+      updateAudioButtons();
+    }
+
+    function applyPendingSeek() {
+      if (pendingSeekSec === null || !Number.isFinite(bgm.duration) || bgm.duration <= 0) return;
+      try {
+        bgm.currentTime = Math.min(Math.max(0, pendingSeekSec), Math.max(0, bgm.duration - 0.1));
+      } catch (e) { /* ignore */ }
+      pendingSeekSec = null;
+    }
+
+    function safePlayAudio(fromStart) {
+      const cleanSrc = sanitizeAudioSrc(state.audioSrc);
+      if (audioSourceFailed && lastFailedAudioSrc === cleanSrc) {
+        startNyMusic();
+        return;
+      }
+      if (!bgm.src || bgm.error || bgm.networkState === 3) {
+        loadAudioSource(cleanSrc);
+      }
+      if (fromStart || bgm.ended) {
+        const targetTime = Math.max(0, state.startTime || 0);
+        if (bgm.readyState >= 1) {
+          try {
+            bgm.currentTime = Number.isFinite(bgm.duration)
+              ? Math.min(targetTime, Math.max(0, bgm.duration - 0.1))
+              : targetTime;
+          } catch (e) { /* ignore */ }
+          pendingSeekSec = null;
+        } else {
+          pendingSeekSec = targetTime;
+        }
+      }
+      bgm.loop = Boolean(state.loop);
+      bgm.volume = Math.max(0, Math.min(1, state.volume));
+
+      let playPromise;
+      try {
+        playPromise = bgm.play();
+      } catch (e) {
+        startNyMusic();
+        return;
+      }
+      if (playPromise && typeof playPromise.then === "function") {
+        playPromise.then(() => {
+          stopNyMusic();
+          userPaused = false;
+          audioWaitingGesture = false;
+          updateAudioButtons();
+        }).catch(() => {
+          startNyMusic();
+        });
+      } else {
+        userPaused = bgm.paused;
+        updateAudioButtons();
+      }
+    }
+
+    function toggleAudioPlayback() {
+      if (nyMusicPlaying) {
+        userPaused = true;
+        stopNyMusic();
+        return;
+      }
+      if (bgm.paused || bgm.ended) {
+        userPaused = false;
+        safePlayAudio(false);
+      } else {
+        userPaused = true;
+        bgm.pause();
+        stopNyMusic();
+        updateAudioButtons();
+      }
+    }
+
+    bgm.addEventListener("loadedmetadata", applyPendingSeek);
+    bgm.addEventListener("play", () => {
+      userPaused = false;
+      audioWaitingGesture = false;
+      updateAudioButtons();
+    });
+    bgm.addEventListener("pause", updateAudioButtons);
+    bgm.addEventListener("ended", updateAudioButtons);
+    bgm.addEventListener("error", () => {
+      audioSourceFailed = true;
+      lastFailedAudioSrc = sanitizeAudioSrc(state.audioSrc);
+      updateAudioButtons();
+    });
+
+    // === 3D ГЕОМЕТРИЯ: ЦВЕТОК, СЕРДЦЕ, ЁЛКА, «ЕНЯ» ===
+    const TOTAL_SAMPLES = 6468;
+    const LIGHT_FLOWER = (() => {
+      const x = -0.38, y = 0.52, z = 0.76;
+      const l = Math.hypot(x, y, z);
+      return [x / l, y / l, z / l];
+    })();
+    const LIGHT_HEART = (() => {
+      const x = -0.42, y = 0.62, z = 0.66;
+      const l = Math.hypot(x, y, z);
+      return [x / l, y / l, z / l];
+    })();
+    const LIGHT_TREE = (() => {
+      const x = -0.40, y = 0.56, z = 0.72;
+      const l = Math.hypot(x, y, z);
+      return [x / l, y / l, z / l];
+    })();
+
+    const pointDelay = new Float32Array(TOTAL_SAMPLES);
+    const pointSwirl = new Float32Array(TOTAL_SAMPLES);
+
+    const fKind = new Uint8Array(TOTAL_SAMPLES);
+    const fTier = new Uint8Array(TOTAL_SAMPLES);
+    const fPhi = new Float32Array(TOTAL_SAMPLES);
+    const fLen = new Float32Array(TOTAL_SAMPLES);
+    const fU = new Float32Array(TOTAL_SAMPLES);
+    const fV = new Float32Array(TOTAL_SAMPLES);
+    const fSide = new Float32Array(TOTAL_SAMPLES);
+
+    const heartX = new Float32Array(TOTAL_SAMPLES);
+    const heartY = new Float32Array(TOTAL_SAMPLES);
+    const heartZ = new Float32Array(TOTAL_SAMPLES);
+    const heartNx = new Float32Array(TOTAL_SAMPLES);
+    const heartNy = new Float32Array(TOTAL_SAMPLES);
+    const heartNz = new Float32Array(TOTAL_SAMPLES);
+
+    const treeX = new Float32Array(TOTAL_SAMPLES);
+    const treeY = new Float32Array(TOTAL_SAMPLES);
+    const treeZ = new Float32Array(TOTAL_SAMPLES);
+    const treeNx = new Float32Array(TOTAL_SAMPLES);
+    const treeNy = new Float32Array(TOTAL_SAMPLES);
+    const treeNz = new Float32Array(TOTAL_SAMPLES);
+    const treeRole = new Uint8Array(TOTAL_SAMPLES);
+
+    const enyaX = new Float32Array(TOTAL_SAMPLES);
+    const enyaY = new Float32Array(TOTAL_SAMPLES);
+    const enyaZ = new Float32Array(TOTAL_SAMPLES);
+    const enyaNx = new Float32Array(TOTAL_SAMPLES);
+    const enyaNy = new Float32Array(TOTAL_SAMPLES);
+    const enyaNz = new Float32Array(TOTAL_SAMPLES);
+
+    function hashIndex(i) {
+      let x = (i * 2654435761) >>> 0;
+      x ^= x >>> 15;
+      x = Math.imul(x, 2246822519) >>> 0;
+      return (x >>> 0) / 4294967296;
+    }
+
+    (function buildFlowerBuffer() {
+      const rKind = new Uint8Array(TOTAL_SAMPLES);
+      const rTier = new Uint8Array(TOTAL_SAMPLES);
+      const rPhi = new Float32Array(TOTAL_SAMPLES);
+      const rLen = new Float32Array(TOTAL_SAMPLES);
+      const rU = new Float32Array(TOTAL_SAMPLES);
+      const rV = new Float32Array(TOTAL_SAMPLES);
+      const rSide = new Float32Array(TOTAL_SAMPLES);
+
+      let n = 0;
+      const tiers = [
+        { count: 6, len: 1.12, offset: 0.0,         uSteps: 22, vSteps: 22, tier: 2 },
+        { count: 6, len: 0.78, offset: Math.PI / 6, uSteps: 18, vSteps: 16, tier: 1 },
+        { count: 5, len: 0.48, offset: 0.18,        uSteps: 16, vSteps: 14, tier: 0 }
+      ];
+      for (let t = 0; t < tiers.length; t++) {
+        const cfg = tiers[t];
+        for (let p = 0; p < cfg.count; p++) {
+          const phi = (Math.PI * 2 * p) / cfg.count + cfg.offset;
+          for (let iu = 0; iu < cfg.uSteps; iu++) {
+            const u = 0.08 + (iu / (cfg.uSteps - 1)) * 0.91;
+            for (let iv = 0; iv < cfg.vSteps; iv++) {
+              const v = (iv / (cfg.vSteps - 1)) * 2 - 1;
+              rKind[n] = 0;
+              rTier[n] = cfg.tier;
+              rPhi[n] = phi;
+              rLen[n] = cfg.len;
+              rU[n] = u;
+              rV[n] = v;
+              rSide[n] = p;
+              n++;
+            }
+          }
+        }
+      }
+      const coreCount = 196;
+      const gold = 2.399963229728653;
+      for (let i = 0; i < coreCount; i++) {
+        rKind[n] = 1;
+        rTier[n] = i < 42 ? 1 : 0;
+        rPhi[n] = i * gold;
+        rLen[n] = 0.17;
+        rU[n] = Math.sqrt((i + 0.5) / coreCount);
+        rV[n] = 0;
+        rSide[n] = i;
+        n++;
+      }
+      const stemCount = 160;
+      for (let i = 0; i < stemCount; i++) {
+        rKind[n] = 2;
+        rU[n] = i / (stemCount - 1);
+        rPhi[n] = i * 2.2;
+        n++;
+      }
+      for (let side = -1; side <= 1; side += 2) {
+        for (let iu = 0; iu < 18; iu++) {
+          const u = 0.05 + (iu / 17) * 0.95;
+          for (let iv = 0; iv < 10; iv++) {
+            const v = (iv / 9) * 2 - 1;
+            rKind[n] = 3;
+            rU[n] = u;
+            rV[n] = v;
+            rSide[n] = side;
+            n++;
+          }
+        }
+      }
+
+      for (let i = 0; i < TOTAL_SAMPLES; i++) {
+        const mapped = (i * 1741 + 53) % TOTAL_SAMPLES;
+        fKind[i] = rKind[mapped];
+        fTier[i] = rTier[mapped];
+        fPhi[i] = rPhi[mapped];
+        fLen[i] = rLen[mapped];
+        fU[i] = rU[mapped];
+        fV[i] = rV[mapped];
+        fSide[i] = rSide[mapped];
+      }
+    })();
+
+    (function buildHeartBuffer() {
+      const rawX = new Float32Array(TOTAL_SAMPLES);
+      const rawY = new Float32Array(TOTAL_SAMPLES);
+      const rawZ = new Float32Array(TOTAL_SAMPLES);
+      const rawNx = new Float32Array(TOTAL_SAMPLES);
+      const rawNy = new Float32Array(TOTAL_SAMPLES);
+      const rawNz = new Float32Array(TOTAL_SAMPLES);
+
+      const uCount = 84;
+      const vCount = 77;
+      let idx = 0;
+      for (let iu = 0; iu < uCount; iu++) {
+        const t = (iu / uCount) * Math.PI * 2;
+        const sinT = Math.sin(t);
+        const hx = 16 * sinT * sinT * sinT;
+        const hy = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+        for (let iv = 0; iv < vCount; iv++) {
+          const sv = (iv / (vCount - 1)) * 2 - 1;
+          const phi = sv * Math.PI * 0.5;
+          const profile = Math.cos(phi);
+          const puff = 0.62 * Math.sin(phi);
+          const scale = 0.062;
+
+          const x = hx * profile * scale;
+          const y = (hy + 1.8) * profile * scale;
+          const z = puff * (0.45 + 0.55 * profile);
+
+          const nx = Math.sin(t) * Math.cos(phi);
+          const ny = Math.cos(t) * Math.cos(phi) * 0.9;
+          const nz = Math.sin(phi) * 1.15;
+          const nl = Math.hypot(nx, ny, nz) || 1;
+          rawX[idx] = x; rawY[idx] = y; rawZ[idx] = z;
+          rawNx[idx] = nx / nl; rawNy[idx] = ny / nl; rawNz[idx] = nz / nl;
+          idx++;
+        }
+      }
+
+      for (let i = 0; i < TOTAL_SAMPLES; i++) {
+        const mapped = (i * 1013 + 17) % TOTAL_SAMPLES;
+        heartX[i] = rawX[mapped]; heartY[i] = rawY[mapped]; heartZ[i] = rawZ[mapped];
+        heartNx[i] = rawNx[mapped]; heartNy[i] = rawNy[mapped]; heartNz[i] = rawNz[mapped];
+        pointDelay[i] = hashIndex(i) * 0.24;
+        pointSwirl[i] = (hashIndex(i + 777) - 0.5) * 1.8;
+      }
+    })();
+
+    (function buildTreeBuffer() {
+      const rawX = new Float32Array(TOTAL_SAMPLES);
+      const rawY = new Float32Array(TOTAL_SAMPLES);
+      const rawZ = new Float32Array(TOTAL_SAMPLES);
+      const rawNx = new Float32Array(TOTAL_SAMPLES);
+      const rawNy = new Float32Array(TOTAL_SAMPLES);
+      const rawNz = new Float32Array(TOTAL_SAMPLES);
+      const rawRole = new Uint8Array(TOTAL_SAMPLES);
+
+      const trunkCount = 340;
+      const foliageCount = TOTAL_SAMPLES - trunkCount;
+      const gold = 2.399963229728653;
+
+      for (let i = 0; i < foliageCount; i++) {
+        const u = 1 - Math.sqrt(1 - (i + 0.5) / foliageCount);
+        const theta = i * gold;
+        const tiers = 5;
+        const tierWave = (u * tiers) % 1;
+        const tierFlare = 0.68 + 0.38 * Math.pow(1 - tierWave, 0.72);
+        const branchCount = 6 + Math.round((1 - u) * 5);
+        const scallop = 1 + 0.11 * Math.sin(theta * branchCount + u * 8.5);
+        const rad = (1 - u * 0.94) * 0.76 * tierFlare * scallop;
+        const droop = -0.055 * (1 - tierWave) * (1 - u * 0.55);
+        const y = -0.58 + u * 1.44 + droop;
+        const cT = Math.cos(theta);
+        const sT = Math.sin(theta);
+
+        rawX[i] = cT * rad; rawY[i] = y; rawZ[i] = sT * rad;
+        const nx = cT * 0.88;
+        const ny = 0.42 + 0.14 * (tierWave - 0.5);
+        const nz = sT * 0.88;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        rawNx[i] = nx / nl; rawNy[i] = ny / nl; rawNz[i] = nz / nl;
+        rawRole[i] = 0;
+      }
+
+      for (let j = 0; j < trunkCount; j++) {
+        const i = foliageCount + j;
+        const u = j / trunkCount;
+        const theta = j * 2.399963229728653;
+        const rad = 0.11 + 0.02 * (1 - u);
+        const cT = Math.cos(theta);
+        const sT = Math.sin(theta);
+        rawX[i] = cT * rad;
+        rawY[i] = -0.84 + u * 0.28;
+        rawZ[i] = sT * rad;
+        rawNx[i] = cT;
+        rawNy[i] = 0.15;
+        rawNz[i] = sT;
+        rawRole[i] = 1;
+      }
+
+      for (let i = 0; i < TOTAL_SAMPLES; i++) {
+        const mapped = (i * 1559 + 31) % TOTAL_SAMPLES;
+        treeX[i] = rawX[mapped]; treeY[i] = rawY[mapped]; treeZ[i] = rawZ[mapped];
+        treeNx[i] = rawNx[mapped]; treeNy[i] = rawNy[mapped]; treeNz[i] = rawNz[mapped];
+        treeRole[i] = rawRole[mapped];
+      }
+    })();
+
+    // Предрасчёт объёмного 3D-слова «еня» с векторным сердечком
+    function buildEnyaBuffer() {
+      const glyphCanvas = document.createElement("canvas");
+      const gw = 320, gh = 118;
+      glyphCanvas.width = gw;
+      glyphCanvas.height = gh;
+      const gctx = glyphCanvas.getContext("2d");
+      gctx.fillStyle = "#000";
+      gctx.fillRect(0, 0, gw, gh);
+      gctx.fillStyle = "#fff";
+
+      let fs = 82;
+      gctx.font = '700 ' + fs + 'px "JetBrains Mono", "Inter", system-ui, sans-serif';
+      const maxTextW = 200;
+      const measured = gctx.measureText("еня").width;
+      if (measured > maxTextW && measured > 0) {
+        fs = Math.max(44, Math.floor(fs * (maxTextW / measured)));
+        gctx.font = '700 ' + fs + 'px "JetBrains Mono", "Inter", system-ui, sans-serif';
+      }
+      const tw = gctx.measureText("еня").width;
+      const heartW = 50;
+      const gap = 14;
+      const totalW = tw + gap + heartW;
+      const startX = (gw - totalW) * 0.5;
+      const cy = gh * 0.5 + 3;
+
+      gctx.textAlign = "left";
+      gctx.textBaseline = "middle";
+      gctx.fillText("еня", startX, cy);
+
+      const hx = startX + tw + gap + heartW * 0.5;
+      const hy = cy + 2;
+      gctx.beginPath();
+      gctx.moveTo(hx, hy + 19);
+      gctx.bezierCurveTo(hx - 28, hy + 1, hx - 27, hy - 25, hx, hy - 9);
+      gctx.bezierCurveTo(hx + 27, hy - 25, hx + 28, hy + 1, hx, hy + 19);
+      gctx.closePath();
+      gctx.fill();
+
+      const img = gctx.getImageData(0, 0, gw, gh).data;
+      const pts = [];
+      for (let y = 0; y < gh; y++) {
+        for (let x = 0; x < gw; x++) {
+          if (img[(y * gw + x) * 4] > 140) pts.push([x, y]);
+        }
+      }
+
+      const rawX = new Float32Array(TOTAL_SAMPLES);
+      const rawY = new Float32Array(TOTAL_SAMPLES);
+      const rawZ = new Float32Array(TOTAL_SAMPLES);
+      const rawNx = new Float32Array(TOTAL_SAMPLES);
+      const rawNy = new Float32Array(TOTAL_SAMPLES);
+      const rawNz = new Float32Array(TOTAL_SAMPLES);
+
+      const pLen = pts.length || 1;
+      for (let i = 0; i < TOTAL_SAMPLES; i++) {
+        const pt = pts[Math.floor((i * pLen) / TOTAL_SAMPLES) % pLen];
+        const px = ((pt[0] / gw) - 0.5) * 3.15;
+        const py = (0.5 - (pt[1] / gh)) * 1.48;
+        const layer = i % 3;
+        const pz = (layer - 1) * 0.24 + (hashIndex(i + 331) - 0.5) * 0.04;
+        const nx = (hashIndex(i + 91) - 0.5) * 0.35;
+        const ny = (hashIndex(i + 157) - 0.5) * 0.35;
+        const nz = layer === 0 ? -0.95 : layer === 2 ? 0.95 : 0.45;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        rawX[i] = px; rawY[i] = py; rawZ[i] = pz;
+        rawNx[i] = nx / nl; rawNy[i] = ny / nl; rawNz[i] = nz / nl;
+      }
+
+      for (let i = 0; i < TOTAL_SAMPLES; i++) {
+        const mapped = (i * 1291 + 43) % TOTAL_SAMPLES;
+        enyaX[i] = rawX[mapped]; enyaY[i] = rawY[mapped]; enyaZ[i] = rawZ[mapped];
+        enyaNx[i] = rawNx[mapped]; enyaNy[i] = rawNy[mapped]; enyaNz[i] = rawNz[mapped];
+      }
+    }
+    buildEnyaBuffer();
+    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === "function") {
+      document.fonts.ready.then(() => {
+        buildEnyaBuffer();
+      }).catch(() => {});
+    }
+
+    // Однопроходный расчёт точки и аналитической нормали лепестка
+    function evalFlowerSample(idx, bloom, pulseWave, rotFlower, cosCam, sinCam, nowSec, out) {
+      const kind = fKind[idx];
+      if (kind === 0) {
+        const tier = fTier[idx];
+        const baseLen = fLen[idx];
+        const len = baseLen * (0.30 + 0.70 * bloom) * (1 + pulseWave * 0.14);
+        const tilt = (tier === 0 ? 0.18 : tier === 1 ? 0.34 : 0.48) +
+                     bloom * (tier === 0 ? 0.32 : tier === 1 ? 0.62 : 0.90) +
+                     pulseWave * (tier === 0 ? 0.18 : 0.24);
+        const curlRate = bloom * (tier === 0 ? 0.28 : 0.36) + pulseWave * 0.26;
+        const wRatio = tier === 2 ? 0.215 : tier === 1 ? 0.23 : 0.25;
+        const phi = fPhi[idx] + rotFlower;
+        const cP = Math.cos(phi);
+        const sP = Math.sin(phi);
+        const u = fU[idx];
+        const v = fV[idx];
+
+        const a = tilt + curlRate * u * u;
+        const sinA = Math.sin(a);
+        const cosA = Math.cos(a);
+        const sinPiU = Math.max(0, Math.sin(Math.PI * u));
+        const shapeW = Math.pow(sinPiU, 0.85) * (0.48 + 0.62 * (1 - Math.abs(u - 0.52)));
+        const width = len * wRatio * shapeW;
+        const cup = 0.22 * len * (1 - v * v) * sinPiU;
+        const r = u * len * sinA + cup * 0.16;
+        const y0 = 0.12 + u * len * cosA - cup * 0.46;
+        const tang = v * width;
+
+        const x = r * cP - tang * sP;
+        const z = r * sP + tang * cP;
+
+        const cupSlope = 0.46 * v;
+        const nRad = cosA * 0.85;
+        const nUp = sinA * 0.85 + 0.24;
+        const nx0 = nRad * cP - cupSlope * sP;
+        const nz0 = nRad * sP + cupSlope * cP;
+        let nx = nx0;
+        let ny = nUp * cosCam - nz0 * sinCam;
+        let nz = nUp * sinCam + nz0 * cosCam;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        nx /= nl; ny /= nl; nz /= nl;
+        if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+
+        out[0] = x;
+        out[1] = y0 * cosCam - z * sinCam;
+        out[2] = y0 * sinCam + z * cosCam;
+        out[3] = nx; out[4] = ny; out[5] = nz;
+        out[6] = 0;
+        return;
+      }
+      if (kind === 1) {
+        const isStamen = fTier[idx] === 1;
+        const phi = fPhi[idx] + rotFlower * 1.1;
+        const rad = fU[idx] * (isStamen ? 0.24 : 0.16) * (0.45 + 0.55 * bloom);
+        const domeY = isStamen
+          ? 0.22 + 0.08 * Math.sin(nowSec * 3.5 + fSide[idx]) + pulseWave * 0.12
+          : 0.15 + 0.075 * (1 - fU[idx] * fU[idx]) + pulseWave * 0.06;
+        const x = Math.cos(phi) * rad;
+        const z = Math.sin(phi) * rad;
+        out[0] = x;
+        out[1] = domeY * cosCam - z * sinCam;
+        out[2] = domeY * sinCam + z * cosCam;
+        out[3] = 0; out[4] = 0.7; out[5] = 0.7;
+        out[6] = 1;
+        return;
+      }
+      if (kind === 2) {
+        const u = fU[idx];
+        const phi = fPhi[idx] + rotFlower;
+        const cx = Math.sin(u * Math.PI) * 0.065;
+        const cy = 0.06 - u * 0.96;
+        const rad = 0.036;
+        const lx = cx + Math.cos(phi) * rad;
+        const lz = Math.sin(phi) * rad;
+        const cR = Math.cos(rotFlower);
+        const sR = Math.sin(rotFlower);
+        const x = lx * cR - lz * sR;
+        const z = lx * sR + lz * cR;
+        out[0] = x;
+        out[1] = cy * cosCam - z * sinCam;
+        out[2] = cy * sinCam + z * cosCam;
+        out[3] = Math.cos(phi); out[4] = 0.25; out[5] = Math.sin(phi);
+        out[6] = 3;
+        return;
+      }
+      const side = fSide[idx];
+      const u = fU[idx];
+      const v = fV[idx];
+      const attachY = side < 0 ? -0.46 : -0.58;
+      const lLen = side < 0 ? 0.48 : 0.44;
+      const lW = 0.115 * Math.pow(Math.max(0, Math.sin(Math.PI * u)), 0.8);
+      const lx = side * (0.04 + u * lLen);
+      const ly = attachY + u * 0.14 - 0.06 * u * u + v * lW * 0.35;
+      const lz = v * lW * 0.95;
+      const cR = Math.cos(rotFlower);
+      const sR = Math.sin(rotFlower);
+      const x = lx * cR - lz * sR;
+      const z = lx * sR + lz * cR;
+      out[0] = x;
+      out[1] = ly * cosCam - z * sinCam;
+      out[2] = ly * sinCam + z * cosCam;
+      out[3] = 0.15 * side; out[4] = 0.68; out[5] = 0.72;
+      out[6] = 3;
+    }
+
+    function getShapeCoords(shapeName, idx, bloom, flowerPos, cosHY, sinHY, cosHP, sinHP, beatScale, cosTY, sinTY, cosTP, sinTP, out) {
+      if (shapeName === "flower") {
+        out[0] = flowerPos[0]; out[1] = flowerPos[1]; out[2] = flowerPos[2];
+        out[3] = flowerPos[3]; out[4] = flowerPos[4]; out[5] = flowerPos[5];
+        out[6] = flowerPos[6];
+        return;
+      }
+      if (shapeName === "heart") {
+        const hx = heartX[idx] * beatScale;
+        const hy = heartY[idx] * beatScale;
+        const hz = heartZ[idx] * beatScale;
+        const rx = hx * cosHY - hz * sinHY;
+        const rz1 = hx * sinHY + hz * cosHY;
+        const ry = hy * cosHP - rz1 * sinHP;
+        const rz = hy * sinHP + rz1 * cosHP;
+
+        const rnx = heartNx[idx] * cosHY - heartNz[idx] * sinHY;
+        const rnz1 = heartNx[idx] * sinHY + heartNz[idx] * cosHY;
+        const rny = heartNy[idx] * cosHP - rnz1 * sinHP;
+        const rnz = heartNy[idx] * sinHP + rnz1 * cosHP;
+
+        out[0] = rx; out[1] = ry; out[2] = rz;
+        out[3] = rnx; out[4] = rny; out[5] = rnz;
+        out[6] = 2;
+        return;
+      }
+      if (shapeName === "enya") {
+        const ex = enyaX[idx], ey = enyaY[idx], ez = enyaZ[idx];
+        const rx = ex * cosTY - ez * sinTY;
+        const rz1 = ex * sinTY + ez * cosTY;
+        const ry = ey * cosTP - rz1 * sinTP;
+        const rz = ey * sinTP + rz1 * cosTP;
+
+        const rnx = enyaNx[idx] * cosTY - enyaNz[idx] * sinTY;
+        const rnz1 = enyaNx[idx] * sinTY + enyaNz[idx] * cosTY;
+        const rny = enyaNy[idx] * cosTP - rnz1 * sinTP;
+        const rnz = enyaNy[idx] * sinTP + rnz1 * cosTP;
+
+        out[0] = rx; out[1] = ry; out[2] = rz;
+        out[3] = rnx; out[4] = rny; out[5] = rnz;
+        out[6] = 10;
+        return;
+      }
+      const tx = treeX[idx], ty = treeY[idx], tz = treeZ[idx];
+      const rx = tx * cosTY - tz * sinTY;
+      const rz1 = tx * sinTY + tz * cosTY;
+      const ry = ty * cosTP - rz1 * sinTP;
+      const rz = ty * sinTP + rz1 * cosTP;
+
+      const rnx = treeNx[idx] * cosTY - treeNz[idx] * sinTY;
+      const rnz1 = treeNx[idx] * sinTY + treeNz[idx] * cosTY;
+      const rny = treeNy[idx] * cosTP - rnz1 * sinTP;
+      const rnz = treeNy[idx] * sinTP + rnz1 * cosTP;
+
+      out[0] = rx; out[1] = ry; out[2] = rz;
+      out[3] = rnx; out[4] = rny; out[5] = rnz;
+      out[6] = treeRole[idx] === 1 ? 4 : 3;
+    }
+
+    // === ЧАСТИЦЫ, СНЕГ, МЕТЕЛЬ, САЛЮТЫ, ДОМИК, КОТИКИ, ПОДАРКИ, «1300 КМ» ===
+    let w = 0, h = 0, dpr = 1;
+    let zbuf = new Float32Array(1);
+    let sbuf = new Float32Array(1);
+    let cbuf = new Uint8Array(1);
+    let bufCols = 0, bufRows = 0;
+    let cachedSkyGrad = null;
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = Math.max(1, window.innerWidth);
+      h = Math.max(1, window.innerHeight);
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cachedSkyGrad = ctx.createLinearGradient(0, 0, 0, h);
+      cachedSkyGrad.addColorStop(0, "#050914");
+      cachedSkyGrad.addColorStop(0.55, "#0a1326");
+      cachedSkyGrad.addColorStop(1, "#0d1a30");
+    }
+    window.addEventListener("resize", resize);
+
+    const AMBIENT_COUNT = 64;
+    const ambient = Array.from({ length: AMBIENT_COUNT }, (_, i) => ({
+      x: Math.random(),
+      y: Math.random(),
+      r: 0.9 + Math.random() * 2.0,
+      vy: 0.025 + Math.random() * 0.048,
+      drift: (Math.random() - 0.5) * 0.02,
+      phase: Math.random() * Math.PI * 2,
+      alpha: 0.25 + Math.random() * 0.5,
+      isFlake: i % 4 === 0
+    }));
+
+    const burst = [];
+    const ripples = [];
+    const MAX_BURST = 120;
+    const MAX_ROCKETS = 10;
+    const rockets = [];
+    const fwSparks = [];
+    const MAX_FW_SPARKS = 260;
+    const salvoTimers = [];
+    let nextAutoRocketSec = 2.2;
+    let lastFrameErrMs = 0;
+
+    const bgStars = Array.from({ length: 52 }, () => ({
+      x: Math.random(),
+      y: Math.random() * 0.68,
+      r: 0.6 + Math.random() * 1.4,
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.8 + Math.random() * 1.8
+    }));
+
+    const TREE_COMPLIMENTS = [
+      "у тебя самая тёплая улыбка ✨",
+      "с тобой любой день становится уютным ❄️",
+      "ты невероятно красивая, еня 💖",
+      "спасибо, что ты просто есть 🎄",
+      "с тобой даже зима кажется тёплой",
+      "ты — моё любимое чудо этого года 🌟"
+    ];
+    let treeExtraLights = 0;
+
+    const FLOWER_COMPLIMENTS = [
+      "каждый лепесток — для тебя 🌸",
+      "ты расцветаешь ярче всех ✿",
+      "с тобой всегда весна, еня 💖",
+      "этот цветок никогда не завянет ✨",
+      "самая нежная и красивая ❀"
+    ];
+    let flowerTapCount = 0;
+    let flowerPulse = 0;
+
+    const CAT_MESSAGES_WHITE = [
+      "белый котик мурлычет для тебя 🤍",
+      "мяу! ты самая нежная ✦",
+      "пушистик греется рядом и передаёт привет 🐾"
+    ];
+    const CAT_MESSAGES_BLACK = [
+      "чёрный котик жмурится от счастья 🖤",
+      "муррр… загадывай желание вместе с нами ✨",
+      "он всегда присматривает за тобой под луной 🌙"
+    ];
+    const HOUSE_LIGHT_MSGS = [
+      "в домике стало тепло и уютно 🏠✨",
+      "тихий зимний вечер… свет только для нас 🕯️"
+    ];
+    const GIFT_COUPONS = [
+      { color: "#e84878", ribbon: "#ffd670", msg: "купон #1: бесконечные обнимашки при встрече 🫂" },
+      { color: "#32b878", ribbon: "#fff0be", msg: "купон #2: вечер любимого кино и игр в зв 🎮🍿" },
+      { color: "#58a8f2", ribbon: "#eef7ff", msg: "купон #3: я всегда рядом, что бы ни случилось 💙" }
+    ];
+
+    let houseLightsOn = true;
+    let whiteCatJump = 0;
+    let blackCatJump = 0;
+    let whiteCatHappy = 0;
+    let blackCatHappy = 0;
+    let whiteCatTaps = 0;
+    let blackCatTaps = 0;
+    const smokePuffs = Array.from({ length: 8 }, (_, i) => ({
+      t: i / 8,
+      drift: (Math.random() - 0.5) * 0.5
+    }));
+    const bgHearts = [];
+    const gifts = GIFT_COUPONS.map((g) => ({
+      color: g.color,
+      ribbon: g.ribbon,
+      msg: g.msg,
+      opened: false,
+      openProg: 0
+    }));
+    let bridgeAnim = -1;
+    let bridgeHeartBurst = 0;
+    let blizzardTimer = 0;
+    let lastBlizzardMs = 0;
+    let shootingStar = null;
+    let nextShootingStarSec = 7;
+    let santa = null;
+    let nextSantaSec = 6;
+    let santaTapCount = 0;
+    const santaTrail = [];
+    const SANTA_MESSAGES = [
+      "хо-хо-хо! подарки уже мчатся к тебе 🎅🎁",
+      "дед мороз пролетел над 1300 км с приветом ✨",
+      "сани везут самую тёплую зиму для нас 🦌💫"
+    ];
+
+    function showMiniBanner(text) {
+      if (!wishBanner) return;
+      wishBanner.textContent = text;
+      wishBanner.classList.add("visible");
+      if (wishBannerTimer) clearTimeout(wishBannerTimer);
+      wishBannerTimer = setTimeout(() => {
+        wishBanner.classList.remove("visible");
+      }, 2400);
+    }
+
+    function detonateRocket(rk) {
+      const cx = rk.x;
+      const cy = rk.y;
+      const isGrand = Boolean(rk.isGrand);
+      const baseRgb = rk.rgb || FW_PALETTE[Math.floor(Math.random() * FW_PALETTE.length)];
+      const count = isGrand ? 46 : 26;
+      for (let i = 0; i < count; i++) {
+        if (fwSparks.length >= MAX_FW_SPARKS) fwSparks.shift();
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.22;
+        const spd = (isGrand ? 70 : 42) + Math.random() * (isGrand ? 135 : 88);
+        const altRgb = i % 3 === 0 ? "255,250,230" : baseRgb;
+        fwSparks.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 12,
+          r: (isGrand ? 2.4 : 1.8) + Math.random() * 1.4,
+          life: 1,
+          decay: (isGrand ? 0.58 : 0.78) + Math.random() * 0.42,
+          rgb: altRgb
+        });
+      }
+      if (isGrand && ripples.length < 6) {
+        ripples.push({ x: cx, y: cy, r: 8, maxR: 84, life: 0.7 });
+      }
+    }
+
+    function getSceneLayout() {
+      const insets = getSafeInsets();
+      const isDesktop = w >= 760;
+      const s = isDesktop ? 1.0 : Math.min(0.86, Math.max(0.66, w / 440));
+      const hx = isDesktop
+        ? Math.max(122, w * 0.14)
+        : Math.max(66, w * 0.24);
+      const hy = isDesktop
+        ? h - 98 - insets.bottom
+        : (state.showCode ? h - 210 - insets.bottom : h - 72 - insets.bottom);
+
+      const giftCoords = gifts.map((_, i) => ({
+        x: hx + (isDesktop ? (92 + i * 32) : (56 + i * 24)) * s,
+        y: hy + 5 * s,
+        size: (isDesktop ? 22 : 21) * s
+      }));
+
+      const cityA = isDesktop
+        ? { x: w * 0.72, y: Math.max(130 + insets.top, h * 0.30) }
+        : { x: w * 0.58, y: hy - 34 * s };
+      const cityB = isDesktop
+        ? { x: w * 0.90, y: Math.max(116 + insets.top, h * 0.25) }
+        : { x: w * 0.90, y: hy - 48 * s };
+
+      return {
+        isDesktop, s, hx, hy,
+        houseW: 112 * s,
+        houseH: 60 * s,
+        roofPeakY: hy - 102 * s,
+        whiteCat: { x: hx - 16 * s, y: hy - 87 * s, r: 16 * s },
+        blackCat: { x: hx + 16 * s, y: hy - 87 * s, r: 16 * s },
+        chimney: { x: hx + 28 * s, y: hy - 108 * s },
+        gifts: giftCoords,
+        cityA,
+        cityB,
+        bridgeMid: { x: (cityA.x + cityB.x) * 0.5, y: Math.min(cityA.y, cityB.y) - (isDesktop ? 42 : 28) }
+      };
+    }
+
+    function spawnBgHeart(x, y, color) {
+      if (bgHearts.length > 36) bgHearts.shift();
+      bgHearts.push({
+        x, y,
+        vx: (Math.random() - 0.5) * 32,
+        vy: -36 - Math.random() * 28,
+        life: 1,
+        size: 11 + Math.random() * 6,
+        color: color || "#ff8ab8"
+      });
+    }
+
+    function triggerBlizzard() {
+      const now = performance.now();
+      if (now - lastBlizzardMs < 2400) return;
+      lastBlizzardMs = now;
+      blizzardTimer = 3.8;
+      showMiniBanner("поймали зимнюю метель ❄️🌬️");
+      hapticImpact("medium");
+    }
+
+    function spawnShootingStar() {
+      shootingStar = {
+        x: w * (0.08 + Math.random() * 0.35),
+        y: h * (0.06 + Math.random() * 0.14),
+        vx: 150 + Math.random() * 70,
+        vy: 56 + Math.random() * 34,
+        life: 1.0,
+        caught: false
+      };
+    }
+
+    function clearSalvoTimers() {
+      while (salvoTimers.length > 0) {
+        clearTimeout(salvoTimers.pop());
+      }
+    }
+
+    function launchBridgeCollisionFireworks(midX, midY) {
+      detonateRocket({ x: midX, y: midY, isGrand: true, rgb: "255,142,196" });
+      detonateRocket({ x: midX, y: midY, isGrand: true, rgb: "255,214,112" });
+      ripples.push({ x: midX, y: midY, r: 8, maxR: 138, life: 0.9 });
+      ripples.push({ x: midX, y: midY, r: 4, maxR: 88, life: 0.72 });
+      for (let i = 0; i < 14; i++) {
+        spawnBgHeart(midX, midY, i % 2 === 0 ? "#ff7cb0" : "#ffd876");
+      }
+      [
+        { delay: 160, dx: -0.14, ty: 0.20 },
+        { delay: 340, dx: 0.15, ty: 0.17 },
+        { delay: 540, dx: 0.0, ty: 0.14 }
+      ].forEach((rCfg) => {
+        const tid = setTimeout(() => {
+          if (document.hidden) return;
+          const tx = Math.max(48, Math.min(w - 48, midX + w * rCfg.dx));
+          const ty = Math.max(72, Math.min(h * 0.42, midY - h * rCfg.ty));
+          spawnRocket(tx, ty, true);
+        }, rCfg.delay);
+        salvoTimers.push(tid);
+      });
+      playBridgeCollideSfx();
+      hapticNotify("success");
+    }
+
+    function spawnSanta() {
+      const dir = Math.random() < 0.72 ? 1 : -1;
+      const baseY = Math.max(92, Math.min(h * 0.30, h * (0.14 + Math.random() * 0.12)));
+      const speed = Math.max(82, w * (0.11 + Math.random() * 0.04));
+      santa = {
+        x: dir > 0 ? -155 : w + 155,
+        baseY,
+        y: baseY,
+        vx: dir * speed,
+        dir,
+        scale: w >= 760 ? 0.92 : 0.68,
+        tapped: false
+      };
+    }
+
+    function drawSantaSleigh(dt, nowSec) {
+      for (let i = santaTrail.length - 1; i >= 0; i--) {
+        const pt = santaTrail[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.life -= dt * 0.9;
+        if (pt.life <= 0) {
+          santaTrail.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pt.life * 0.85);
+        ctx.fillStyle = pt.color;
+        if (pt.isStar) {
+          ctx.font = "600 " + Math.round(pt.size * 2.4) + "px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("✦", pt.x, pt.y);
+        } else {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      if (!santa) {
+        if (hasStarted && state.nyMode) {
+          nextSantaSec -= dt;
+          if (nextSantaSec <= 0) {
+            spawnSanta();
+            nextSantaSec = 22 + Math.random() * 16;
+          }
+        }
+        return;
+      }
+
+      santa.x += santa.vx * dt;
+      santa.y = santa.baseY + Math.sin(nowSec * 2.4) * 7 * santa.scale;
+
+      if (Math.random() < 0.72 && santaTrail.length < 70) {
+        const s = santa.scale;
+        santaTrail.push({
+          x: santa.x - santa.dir * 46 * s + (Math.random() - 0.5) * 8,
+          y: santa.y + 8 * s + (Math.random() - 0.5) * 6,
+          vx: -santa.dir * (10 + Math.random() * 18),
+          vy: 6 + Math.random() * 14,
+          life: 0.75 + Math.random() * 0.45,
+          size: 1.4 + Math.random() * 2.2,
+          isStar: Math.random() < 0.25,
+          color: Math.random() < 0.5 ? "#ffe58a" : "#fff5d8"
+        });
+      }
+
+      const s = santa.scale;
+      ctx.save();
+      ctx.translate(santa.x, santa.y);
+      ctx.scale(santa.dir * s, s);
+
+      const aura = ctx.createRadialGradient(8, -4, 4, 8, -4, 82);
+      aura.addColorStop(0, "rgba(255, 232, 162, 0.16)");
+      aura.addColorStop(1, "rgba(255, 232, 162, 0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.ellipse(8, -4, 82, 34, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255, 224, 146, 0.72)";
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(-12, -12);
+      ctx.quadraticCurveTo(10, -4, 34, -5);
+      ctx.quadraticCurveTo(50, -3, 66, -7);
+      ctx.stroke();
+
+      const deerList = [
+        { x: 28, y: 1, lead: false, phase: 0.0 },
+        { x: 60, y: -2, lead: true, phase: 1.7 }
+      ];
+      deerList.forEach((d) => {
+        const legSwing = Math.sin(nowSec * 12 + d.phase) * 6;
+        ctx.save();
+        ctx.translate(d.x, d.y);
+
+        ctx.strokeStyle = "#5c3b27";
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-6, 2); ctx.lineTo(-10 - legSwing * 0.7, 12);
+        ctx.moveTo(-3, 2); ctx.lineTo(-5 + legSwing * 0.5, 13);
+        ctx.moveTo(6, 2); ctx.lineTo(10 + legSwing * 0.8, 11);
+        ctx.moveTo(4, 2); ctx.lineTo(8 - legSwing * 0.6, 12);
+        ctx.stroke();
+
+        ctx.fillStyle = "#6e472f";
+        ctx.strokeStyle = "rgba(255, 238, 198, 0.55)";
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 11.5, 5.2, -0.05, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-11.5, -2.5, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(7, -3);
+        ctx.lineTo(13, -12);
+        ctx.lineTo(16, -8.5);
+        ctx.lineTo(10, 1);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.ellipse(15.5, -10.5, 5.2, 3.1, 0.15, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "#e6cfa8";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(12, -12.5); ctx.lineTo(9, -20); ctx.lineTo(12, -23);
+        ctx.moveTo(10.5, -16.5); ctx.lineTo(6.5, -18.5);
+        ctx.moveTo(14, -12.8); ctx.lineTo(14, -21); ctx.lineTo(17, -23.5);
+        ctx.moveTo(14, -17.5); ctx.lineTo(18, -18.5);
+        ctx.stroke();
+
+        ctx.fillStyle = "#ffd670";
+        ctx.beginPath();
+        ctx.arc(10.5, -3.5, 1.9, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (d.lead) {
+          const noseGlow = ctx.createRadialGradient(20.5, -10, 0.5, 20.5, -10, 6);
+          noseGlow.addColorStop(0, "rgba(255, 72, 92, 0.95)");
+          noseGlow.addColorStop(1, "rgba(255, 72, 92, 0)");
+          ctx.fillStyle = noseGlow;
+          ctx.beginPath();
+          ctx.arc(20.5, -10, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#ff5068";
+          ctx.beginPath();
+          ctx.arc(20.5, -10, 1.9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+
+      ctx.strokeStyle = "#ffd670";
+      ctx.lineWidth = 2.3;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-53, 11);
+      ctx.lineTo(-4, 11);
+      ctx.quadraticCurveTo(6, 11, 8, 3);
+      ctx.quadraticCurveTo(9, -2, 3, -2);
+      ctx.moveTo(-40, 11); ctx.lineTo(-40, 5);
+      ctx.moveTo(-14, 11); ctx.lineTo(-14, 5);
+      ctx.stroke();
+
+      ctx.fillStyle = "#9c6b43";
+      ctx.beginPath();
+      ctx.ellipse(-39, -6, 8.5, 9.5, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#38d688";
+      ctx.fillRect(-44, -15, 6, 6);
+      ctx.fillStyle = "#66c9ff";
+      ctx.fillRect(-37, -14, 6, 5);
+      ctx.fillStyle = "#ffd670";
+      ctx.fillRect(-41.5, -15, 1.4, 6);
+
+      ctx.fillStyle = "#d92642";
+      ctx.beginPath();
+      ctx.ellipse(-24, -6, 8.5, 9.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#d92642";
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(-21, -10);
+      ctx.lineTo(-12, -12);
+      ctx.stroke();
+      const waveY = -20 + Math.sin(nowSec * 5.2) * 3;
+      ctx.beginPath();
+      ctx.moveTo(-28, -9);
+      ctx.lineTo(-32, waveY);
+      ctx.stroke();
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.arc(-12, -12, 2.2, 0, Math.PI * 2);
+      ctx.arc(-32, waveY, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffd8c0";
+      ctx.beginPath();
+      ctx.arc(-22.5, -16, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.ellipse(-20.2, -13, 4.2, 4.6, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#d92642";
+      ctx.beginPath();
+      ctx.moveTo(-27.2, -18.5);
+      ctx.lineTo(-18, -18.5);
+      ctx.lineTo(-34.5, -22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.ellipse(-22.5, -18.5, 5.2, 1.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(-35.2, -21.5 + Math.sin(nowSec * 6.5) * 1.2, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#bf1e38";
+      ctx.beginPath();
+      ctx.moveTo(-50, -9);
+      ctx.lineTo(-44, 6);
+      ctx.lineTo(-3, 6);
+      ctx.quadraticCurveTo(6, 5, 5, -6);
+      ctx.quadraticCurveTo(-2, -3, -8, 1);
+      ctx.lineTo(-34, 1);
+      ctx.quadraticCurveTo(-44, -1, -50, -9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#ffe08a";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.restore();
+
+      if ((santa.dir > 0 && santa.x > w + 180) || (santa.dir < 0 && santa.x < -180)) {
+        santa = null;
+      }
+    }
+
+    function spawnRocket(targetX, targetY, isGrand) {
+      if (rockets.length >= MAX_ROCKETS) rockets.shift();
+      const rgb = FW_PALETTE[Math.floor(Math.random() * FW_PALETTE.length)];
+      const startX = targetX + (Math.random() - 0.5) * 40;
+      const startY = h + 12;
+      const speed = isGrand ? (360 + Math.random() * 90) : (260 + Math.random() * 80);
+      const dist = Math.max(80, startY - targetY);
+      const t = dist / speed;
+      rockets.push({
+        x: startX, y: startY,
+        vx: (targetX - startX) / t,
+        vy: -speed,
+        targetY,
+        isGrand: Boolean(isGrand),
+        rgb,
+        trail: []
+      });
+    }
+
+    function launchFireworkSalvo() {
+      clearSalvoTimers();
+      const delays = [0, 240, 500, 780, 1080, 1420];
+      delays.forEach((ms, idx) => {
+        const tid = setTimeout(() => {
+          if (document.hidden) return;
+          const tx = w * (0.16 + ((idx * 0.29 + 0.13) % 0.68));
+          const ty = h * (0.15 + Math.random() * 0.26);
+          spawnRocket(tx, ty, true);
+        }, ms);
+        salvoTimers.push(tid);
+      });
+      wishBanner.textContent = "пусть желание сбудется ✨";
+      wishBanner.classList.add("visible");
+      if (wishBannerTimer) clearTimeout(wishBannerTimer);
+      wishBannerTimer = setTimeout(() => {
+        wishBanner.classList.remove("visible");
+      }, 3600);
+      hapticNotify("success");
+    }
+
+    function spawnTapEffects(x, y, isExtra, silent) {
+      const heartGlyphs = ["♥", "✦", "♡"];
+      const nyGlyphs = ["✦", "❄", "✧", "*", "·"];
+      const count = isExtra ? 26 : 16;
+      for (let i = 0; i < count; i++) {
+        if (burst.length >= MAX_BURST) burst.shift();
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+        const spd = (isExtra ? 72 : 46) + Math.random() * (isExtra ? 150 : 116);
+        let sym;
+        if (toShape === "heart" && i % 3 === 0) {
+          sym = heartGlyphs[i % heartGlyphs.length];
+        } else if (state.nyMode && i % 2 === 1) {
+          sym = nyGlyphs[i % nyGlyphs.length];
+        } else if (i % 2 === 0) {
+          sym = wordChars[Math.floor(Math.random() * wordChars.length)];
+        } else {
+          sym = "✦";
+        }
+        const tint = state.nyMode
+          ? (i % 4 === 0 ? "255,214,112" : i % 4 === 1 ? "255,244,232" : i % 4 === 2 ? "162,232,255" : accentRgb[0] + "," + accentRgb[1] + "," + accentRgb[2])
+          : "255,232,244";
+        burst.push({
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - (state.nyMode ? 48 : 36),
+          life: 1,
+          decay: (isExtra ? 0.72 : 0.92) + Math.random() * 0.55,
+          ch: sym,
+          size: (isExtra ? 10 : 8) + Math.random() * 6,
+          rgb: tint
+        });
+      }
+      ripples.push({ x, y, r: 6, maxR: isExtra ? 102 : 70, life: 1 });
+      if (ripples.length > 6) ripples.shift();
+
+      springScaleVel += isExtra ? 0.5 : 0.42;
+      velYaw += (Math.random() - 0.5) * 0.022;
+      if (!silent) hapticImpact("light");
+    }
+
+    // === ОТРИСОВКА ФОНОВОГО ДОМИКА, КОТИКОВ, ПОДАРКОВ И «1300 КМ» ===
+    function drawCat(cx, cy, s, isBlack, jumpOff, happyTimer, nowSec, phaseOff) {
+      const y = cy - jumpOff;
+      const tailWag = Math.sin(nowSec * (happyTimer > 0 ? 7.5 : 2.2) + phaseOff) * 5 * s;
+      const dir = isBlack ? 1 : -1;
+
+      ctx.save();
+      ctx.translate(cx, y);
+
+      ctx.strokeStyle = isBlack ? "#111524" : "#f2f5ff";
+      ctx.lineWidth = 3.2 * s;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(dir * 6 * s, -2 * s);
+      ctx.quadraticCurveTo(dir * 16 * s, -8 * s + tailWag * 0.4, dir * 13 * s, -17 * s + tailWag * 0.6);
+      ctx.stroke();
+      if (isBlack) {
+        ctx.strokeStyle = "rgba(182, 214, 255, 0.55)";
+        ctx.lineWidth = 1.0 * s;
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = isBlack ? "#0d101c" : "#f4f6ff";
+      ctx.beginPath();
+      ctx.ellipse(0, -5 * s, 8.2 * s, 9.2 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (isBlack) {
+        ctx.strokeStyle = "rgba(186, 218, 255, 0.68)";
+        ctx.lineWidth = 1.15 * s;
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      ctx.arc(0, -16 * s, 6.8 * s, 0, Math.PI * 2);
+      ctx.fill();
+      if (isBlack) ctx.stroke();
+
+      for (let side = -1; side <= 1; side += 2) {
+        ctx.beginPath();
+        ctx.moveTo(side * 1.6 * s, -21 * s);
+        ctx.lineTo(side * 6.2 * s, -26.5 * s);
+        ctx.lineTo(side * 6.2 * s, -18.5 * s);
+        ctx.closePath();
+        ctx.fill();
+        if (isBlack) ctx.stroke();
+        ctx.fillStyle = isBlack ? "rgba(255, 162, 198, 0.45)" : "rgba(255, 172, 204, 0.72)";
+        ctx.beginPath();
+        ctx.moveTo(side * 2.8 * s, -21.2 * s);
+        ctx.lineTo(side * 5.2 * s, -24.4 * s);
+        ctx.lineTo(side * 5.2 * s, -19.8 * s);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = isBlack ? "#0d101c" : "#f4f6ff";
+      }
+
+      const blinking = Math.sin(nowSec * 0.9 + phaseOff * 2.7) > 0.96;
+      const squint = happyTimer > 0 || blinking;
+      if (squint) {
+        ctx.strokeStyle = isBlack ? "#ffe28a" : "#221a2e";
+        ctx.lineWidth = 1.4 * s;
+        for (let side = -1; side <= 1; side += 2) {
+          ctx.beginPath();
+          ctx.arc(side * 2.5 * s, -15.4 * s, 1.6 * s, Math.PI * 1.15, Math.PI * 1.85);
+          ctx.stroke();
+        }
+      } else {
+        ctx.fillStyle = isBlack ? "#ffd86e" : "#221a2e";
+        for (let side = -1; side <= 1; side += 2) {
+          ctx.beginPath();
+          ctx.arc(side * 2.5 * s, -15.8 * s, 1.25 * s, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.fillStyle = "#ff9bc0";
+      ctx.beginPath();
+      ctx.arc(0, -13.6 * s, 0.9 * s, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawPineSilhouette(px, py, size) {
+      ctx.fillStyle = "#0b1a29";
+      for (let tier = 0; tier < 3; tier++) {
+        const ty = py - tier * size * 0.34;
+        const tw = size * (0.48 - tier * 0.11);
+        const th = size * 0.56;
+        ctx.beginPath();
+        ctx.moveTo(px, ty - th);
+        ctx.lineTo(px - tw, ty);
+        ctx.lineTo(px + tw, ty);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "rgba(218, 238, 255, 0.25)";
+        ctx.beginPath();
+        ctx.moveTo(px, ty - th);
+        ctx.lineTo(px - tw * 0.48, ty - th * 0.5);
+        ctx.lineTo(px + tw * 0.48, ty - th * 0.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#0b1a29";
+      }
+    }
+
+    function drawBackgroundScene(dt, nowSec) {
+      const L = getSceneLayout();
+      const s = L.s;
+      const hx = L.hx;
+      const hy = L.hy;
+
+      const mx = L.isDesktop ? w * 0.85 : w * 0.82;
+      const my = L.isDesktop ? Math.max(108, h * 0.14) : Math.max(118, h * 0.15);
+      const mr = L.isDesktop ? 22 : 16;
+      const moonHalo = ctx.createRadialGradient(mx, my, 2, mx, my, mr * 3.8);
+      moonHalo.addColorStop(0, "rgba(255, 246, 206, 0.26)");
+      moonHalo.addColorStop(1, "rgba(255, 246, 206, 0)");
+      ctx.fillStyle = moonHalo;
+      ctx.beginPath();
+      ctx.arc(mx, my, mr * 3.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.fillStyle = "#fff5d2";
+      ctx.beginPath();
+      ctx.arc(mx, my, mr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#060b19";
+      ctx.beginPath();
+      ctx.arc(mx + mr * 0.42, my - mr * 0.18, mr * 0.88, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      drawPineSilhouette(hx - 82 * s, hy + 2 * s, 46 * s);
+      drawPineSilhouette(hx - 108 * s, hy + 8 * s, 32 * s);
+      drawPineSilhouette(hx + 76 * s, hy + 2 * s, 38 * s);
+
+      ctx.fillStyle = "rgba(196, 224, 250, 0.13)";
+      ctx.beginPath();
+      ctx.ellipse(hx + 20 * s, hy + 18 * s, 165 * s, 38 * s, 0, Math.PI, 0, false);
+      ctx.lineTo(hx + 185 * s, h);
+      ctx.lineTo(hx - 145 * s, h);
+      ctx.closePath();
+      ctx.fill();
+
+      const windPush = blizzardTimer > 0 ? 48 : 8;
+      for (let i = 0; i < smokePuffs.length; i++) {
+        const sp = smokePuffs[i];
+        sp.t = (sp.t + dt * (blizzardTimer > 0 ? 0.55 : 0.24)) % 1;
+        const sx = L.chimney.x + sp.t * windPush * s + Math.sin(nowSec * 1.4 + sp.t * 6) * 8 * s;
+        const sy = L.chimney.y - sp.t * 68 * s;
+        const sr = (4 + sp.t * 11) * s;
+        const alpha = (1 - sp.t) * 0.22;
+        ctx.fillStyle = "rgba(220, 236, 255, " + alpha.toFixed(3) + ")";
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (houseLightsOn) {
+        const winGlow = ctx.createRadialGradient(hx, hy - 28 * s, 4, hx, hy - 28 * s, 96 * s);
+        winGlow.addColorStop(0, "rgba(255, 208, 108, 0.24)");
+        winGlow.addColorStop(1, "rgba(255, 208, 108, 0)");
+        ctx.fillStyle = winGlow;
+        ctx.beginPath();
+        ctx.arc(hx, hy - 28 * s, 96 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = "#3a2520";
+      ctx.fillRect(L.chimney.x - 7 * s, L.chimney.y, 14 * s, 30 * s);
+      ctx.fillStyle = "#e6f2ff";
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(L.chimney.x - 9 * s, L.chimney.y - 3 * s, 18 * s, 6 * s, 3 * s);
+      } else {
+        ctx.rect(L.chimney.x - 9 * s, L.chimney.y - 3 * s, 18 * s, 6 * s);
+      }
+      ctx.fill();
+
+      const hw = L.houseW;
+      const hh = L.houseH;
+      ctx.fillStyle = "#2d1d18";
+      ctx.fillRect(hx - hw / 2, hy - hh, hw, hh);
+      ctx.strokeStyle = "rgba(255, 224, 190, 0.10)";
+      ctx.lineWidth = 1;
+      for (let b = 1; b < 5; b++) {
+        const ly = hy - (hh / 5) * b;
+        ctx.beginPath();
+        ctx.moveTo(hx - hw / 2, ly);
+        ctx.lineTo(hx + hw / 2, ly);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = "#412a24";
+      ctx.beginPath();
+      ctx.moveTo(hx, hy - hh - 38 * s);
+      ctx.lineTo(hx - hw / 2 - 14 * s, hy - hh + 4 * s);
+      ctx.lineTo(hx + hw / 2 + 14 * s, hy - hh + 4 * s);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#e8f3ff";
+      ctx.beginPath();
+      ctx.moveTo(hx, hy - hh - 40 * s);
+      ctx.lineTo(hx - hw / 2 - 17 * s, hy - hh + 4 * s);
+      ctx.quadraticCurveTo(hx - hw / 4, hy - hh + 10 * s, hx, hy - hh + 2 * s);
+      ctx.quadraticCurveTo(hx + hw / 4, hy - hh + 10 * s, hx + hw / 2 + 17 * s, hy - hh + 4 * s);
+      ctx.closePath();
+      ctx.fill();
+
+      const dw = 18 * s;
+      const dh = 30 * s;
+      ctx.fillStyle = "#523225";
+      ctx.fillRect(hx - dw / 2, hy - dh, dw, dh);
+      ctx.fillStyle = "#ffd670";
+      ctx.beginPath();
+      ctx.arc(hx + dw * 0.25, hy - dh * 0.45, 1.8 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#38d688";
+      ctx.lineWidth = 2.2 * s;
+      ctx.beginPath();
+      ctx.arc(hx, hy - dh * 0.68, 4.5 * s, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const winPositions = [hx - 32 * s, hx + 32 * s];
+      for (let i = 0; i < winPositions.length; i++) {
+        const wx = winPositions[i];
+        const wy = hy - 34 * s;
+        const ww = 18 * s;
+        ctx.fillStyle = houseLightsOn ? "#ffd876" : "#182135";
+        ctx.fillRect(wx - ww / 2, wy - ww / 2, ww, ww);
+        ctx.strokeStyle = "#3e271e";
+        ctx.lineWidth = 1.8 * s;
+        ctx.strokeRect(wx - ww / 2, wy - ww / 2, ww, ww);
+        ctx.beginPath();
+        ctx.moveTo(wx, wy - ww / 2); ctx.lineTo(wx, wy + ww / 2);
+        ctx.moveTo(wx - ww / 2, wy); ctx.lineTo(wx + ww / 2, wy);
+        ctx.stroke();
+      }
+
+      const gCols = ["#ffd670", "#ff6ea2", "#7ad8ff", "#8ff5ba"];
+      for (let i = 0; i <= 8; i++) {
+        const bx = hx - hw / 2 - 4 * s + ((hw + 8 * s) * i) / 8;
+        const by = hy - hh + 6 * s + Math.sin(i * 0.8) * 1.5 * s;
+        ctx.fillStyle = gCols[i % gCols.length];
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.0 * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const wJumpOff = whiteCatJump > 0 ? Math.sin(whiteCatJump * Math.PI) * 16 * s : 0;
+      const bJumpOff = blackCatJump > 0 ? Math.sin(blackCatJump * Math.PI) * 16 * s : 0;
+      drawCat(L.whiteCat.x, L.whiteCat.y + 6 * s, s * 0.92, false, wJumpOff, whiteCatHappy, nowSec, 0.2);
+      drawCat(L.blackCat.x, L.blackCat.y + 6 * s, s * 0.92, true, bJumpOff, blackCatHappy, nowSec, 1.9);
+
+      const heartPulse = 1 + 0.14 * Math.sin(nowSec * 3.8);
+      ctx.save();
+      ctx.translate(hx, L.whiteCat.y - 24 * s);
+      ctx.scale(heartPulse, heartPulse);
+      ctx.font = "600 " + Math.round(11 * s + 2) + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ff85b6";
+      ctx.fillText("♥", 0, 0);
+      ctx.restore();
+
+      for (let i = 0; i < gifts.length; i++) {
+        const g = gifts[i];
+        const gc = L.gifts[i];
+        const gs = gc.size;
+        g.openProg += ((g.opened ? 1 : 0) - g.openProg) * Math.min(1, dt * 8);
+
+        ctx.save();
+        ctx.translate(gc.x, gc.y);
+        if (g.openProg > 0.05) {
+          const glow = ctx.createRadialGradient(0, -gs * 0.7, 1, 0, -gs * 0.7, gs * 1.4);
+          glow.addColorStop(0, "rgba(255, 224, 130, " + (0.45 * g.openProg).toFixed(3) + ")");
+          glow.addColorStop(1, "rgba(255, 224, 130, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(0, -gs * 0.7, gs * 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = g.color;
+        ctx.fillRect(-gs * 0.45, -gs * 0.72, gs * 0.9, gs * 0.72);
+        ctx.fillStyle = g.ribbon;
+        ctx.fillRect(-gs * 0.09, -gs * 0.72, gs * 0.18, gs * 0.72);
+        ctx.save();
+        ctx.translate(-gs * 0.46, -gs * 0.72 - g.openProg * gs * 0.35);
+        ctx.rotate(-g.openProg * 1.05);
+        ctx.fillStyle = g.color;
+        ctx.fillRect(0, -gs * 0.22, gs * 0.94, gs * 0.22);
+        ctx.fillStyle = g.ribbon;
+        ctx.fillRect(gs * 0.38, -gs * 0.22, gs * 0.18, gs * 0.22);
+        ctx.beginPath();
+        ctx.arc(gs * 0.36, -gs * 0.28, gs * 0.13, 0, Math.PI * 2);
+        ctx.arc(gs * 0.58, -gs * 0.28, gs * 0.13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.restore();
+      }
+
+      const distLabel = formatDistanceLabel(state.distance);
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 226, 168, 0.34)";
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      ctx.moveTo(L.cityA.x, L.cityA.y);
+      ctx.quadraticCurveTo(L.bridgeMid.x, L.bridgeMid.y, L.cityB.x, L.cityB.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      [L.cityA, L.cityB].forEach((pt, idx) => {
+        const pulse = 0.78 + 0.22 * Math.sin(nowSec * 3 + idx * 1.8);
+        const cg = ctx.createRadialGradient(pt.x, pt.y, 1, pt.x, pt.y, 14);
+        cg.addColorStop(0, "rgba(255, 232, 162, " + (0.85 * pulse).toFixed(3) + ")");
+        cg.addColorStop(1, "rgba(255, 232, 162, 0)");
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff4cc";
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.font = '600 11px "JetBrains Mono", monospace';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillStyle = "rgba(255, 236, 186, 0.86)";
+      ctx.fillText(distLabel, L.bridgeMid.x, L.bridgeMid.y + 8);
+
+      if (bridgeAnim >= 0) {
+        bridgeAnim += dt * 0.85;
+        const t = Math.min(0.5, bridgeAnim * 0.5);
+        const evalQ = (u) => ({
+          x: (1 - u) * (1 - u) * L.cityA.x + 2 * (1 - u) * u * L.bridgeMid.x + u * u * L.cityB.x,
+          y: (1 - u) * (1 - u) * L.cityA.y + 2 * (1 - u) * u * L.bridgeMid.y + u * u * L.cityB.y
+        });
+        const trailStep = 0.045;
+        const sparkMeta = [
+          { u: t, back: Math.max(0, t - trailStep), color: "#ff8ab8", glow: "rgba(255,138,184,0.88)" },
+          { u: 1 - t, back: Math.min(1, 1 - t + trailStep), color: "#ffe58a", glow: "rgba(255,229,138,0.88)" }
+        ];
+        sparkMeta.forEach((sp) => {
+          const head = evalQ(sp.u);
+          const tail = evalQ(sp.back);
+          const sg = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
+          sg.addColorStop(0, "rgba(255,255,255,0)");
+          sg.addColorStop(1, sp.glow);
+          ctx.strokeStyle = sg;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(tail.x, tail.y);
+          ctx.lineTo(head.x, head.y);
+          ctx.stroke();
+
+          const halo = ctx.createRadialGradient(head.x, head.y, 1, head.x, head.y, 13);
+          halo.addColorStop(0, sp.glow);
+          halo.addColorStop(1, "rgba(255,255,255,0)");
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(head.x, head.y, 13, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = sp.color;
+          ctx.beginPath();
+          ctx.arc(head.x, head.y, 4.4, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        if (t >= 0.5) {
+          const mid = evalQ(0.5);
+          bridgeHeartBurst = 1.25;
+          launchBridgeCollisionFireworks(mid.x, mid.y);
+          bridgeAnim = -1;
+        }
+      }
+      if (bridgeHeartBurst > 0) {
+        bridgeHeartBurst = Math.max(0, bridgeHeartBurst - dt * 0.95);
+        const mid = {
+          x: 0.25 * L.cityA.x + 0.5 * L.bridgeMid.x + 0.25 * L.cityB.x,
+          y: 0.25 * L.cityA.y + 0.5 * L.bridgeMid.y + 0.25 * L.cityB.y
+        };
+        const prog = Math.max(0, 1 - bridgeHeartBurst / 1.25);
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, bridgeHeartBurst);
+        ctx.font = "600 " + Math.round(18 + prog * 22) + "px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#ff7cb0";
+        ctx.fillText("♥", mid.x, mid.y);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function restartExperience() {
+      hapticImpact("light");
+      hasStarted = true;
+      termReached = false;
+      codeUserScrolled = false;
+      if (codeScrollWrap) codeScrollWrap.scrollTop = 0;
+      codeCard.classList.remove("done");
+      if (termBlockEl) termBlockEl.classList.remove("visible");
+      updateLetterPointerVisibility();
+      startOverlay.classList.add("hidden");
+      animStartMs = performance.now();
+      lastShapeSwitchMs = animStartMs;
+      nextSantaSec = 6;
+      dragYaw = 0; dragPitch = 0; velYaw = 0;
+      springScaleVel = 0; springScaleOff = 0;
+      toShape = state.shape;
+      fromShape = "flower";
+      morphT = state.shape === "flower" ? 1 : 0.08;
+      updateShapeBtnUI();
+      updateShapeSpanOnly();
+      startTyping();
+      spawnTapEffects(w * 0.5, h * 0.45, true, true);
+      if (!userPaused) safePlayAudio(true);
+    }
+
+    function startExperience() {
+      if (hasStarted) return;
+      hapticImpact("medium");
+      initDeviceMotion();
+      hasStarted = true;
+      termReached = false;
+      codeUserScrolled = false;
+      if (codeScrollWrap) codeScrollWrap.scrollTop = 0;
+      codeCard.classList.remove("done");
+      if (termBlockEl) termBlockEl.classList.remove("visible");
+      updateLetterPointerVisibility();
+      startOverlay.classList.add("hidden");
+      animStartMs = performance.now();
+      lastShapeSwitchMs = animStartMs;
+      nextSantaSec = 6;
+      dragYaw = 0; dragPitch = 0; velYaw = 0;
+      springScaleVel = 0; springScaleOff = 0;
+      toShape = state.shape;
+      fromShape = "flower";
+      morphT = state.shape === "flower" ? 1 : 0.08;
+      updateShapeBtnUI();
+      updateShapeSpanOnly();
+      startTyping();
+      if (!userPaused) safePlayAudio(true);
+    }
+
+    function setShape(nextShape, burstX, burstY, isAuto) {
+      if (!SHAPES.includes(nextShape)) return;
+      if (!hasStarted) {
+        hasStarted = true;
+        startOverlay.classList.add("hidden");
+        animStartMs = performance.now();
+        startTyping();
+        if (!userPaused) safePlayAudio(true);
+      }
+      if (toShape === nextShape && morphT >= 0.99) return;
+      fromShape = morphT < 0.5 ? fromShape : toShape;
+      toShape = nextShape;
+      morphT = 0;
+      lastShapeSwitchMs = performance.now();
+      dragYaw = 0; dragPitch = 0; velYaw = 0;
+      springScaleVel += isAuto ? 0.35 : 0.68;
+      updateShapeBtnUI();
+      updateShapeSpanOnly();
+      spawnTapEffects(
+        typeof burstX === "number" ? burstX : w * 0.5,
+        typeof burstY === "number" ? burstY : h * 0.5,
+        !isAuto,
+        Boolean(isAuto)
+      );
+      if (!isAuto) {
+        playMorphSfx(nextShape);
+        hapticNotify("success");
+      }
+    }
+
+    // === ВЗАИМОДЕЙСТВИЕ С ХОЛСТОМ ===
+    let lastPtrX = 0, lastPtrY = 0;
+    let ptrDownX = 0, ptrDownY = 0, ptrDownMs = 0;
+    let ptrMoved = false;
+    let lastTapMs = 0;
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (!e.isPrimary) return;
+      isPointerDown = true;
+      ptrMoved = false;
+      lastPtrX = e.clientX;
+      lastPtrY = e.clientY;
+      ptrDownX = e.clientX;
+      ptrDownY = e.clientY;
+      ptrDownMs = performance.now();
+      velYaw = 0;
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (w > 0 && h > 0) {
+        mouseTargetX = (e.clientX / w) * 2 - 1;
+        mouseTargetY = (e.clientY / h) * 2 - 1;
+      }
+      if (!isPointerDown || !e.isPrimary) return;
+      const dx = e.clientX - lastPtrX;
+      const dy = e.clientY - lastPtrY;
+      lastPtrX = e.clientX;
+      lastPtrY = e.clientY;
+      if (Math.hypot(e.clientX - ptrDownX, e.clientY - ptrDownY) > 6) {
+        ptrMoved = true;
+      }
+      dragYaw += dx * 0.008;
+      dragPitch = Math.max(-0.55, Math.min(0.55, dragPitch + dy * 0.005));
+      velYaw = dx * 0.004;
+    });
+
+    function finishPointer(e) {
+      if (!isPointerDown) return;
+      isPointerDown = false;
+      try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+
+      const now = performance.now();
+      const swipeDx = e.clientX - ptrDownX;
+      const swipeDur = now - ptrDownMs;
+
+      if (hasStarted && ptrMoved && Math.abs(swipeDx) > 130 && swipeDur < 260) {
+        triggerBlizzard();
+      }
+
+      if (!ptrMoved && swipeDur < 340 && hasStarted) {
+        const cx = e.clientX;
+        const cy = e.clientY;
+        const L = getSceneLayout();
+        const hits = [];
+
+        if (shootingStar && !shootingStar.caught) {
+          const d = Math.hypot(cx - shootingStar.x, cy - shootingStar.y);
+          if (d < 42) {
+            hits.push({
+              dist: d,
+              run: () => {
+                shootingStar.caught = true;
+                spawnTapEffects(shootingStar.x, shootingStar.y, true, false);
+                launchFireworkSalvo();
+                showMiniBanner("ты поймала звезду! загадывай желание 🌟");
+                shootingStar = null;
+              }
+            });
+          }
+        }
+
+        if (santa && Math.abs(cx - santa.x) < 82 * santa.scale && Math.abs(cy - santa.y) < 38 * santa.scale) {
+          hits.push({
+            dist: Math.hypot(cx - santa.x, cy - santa.y) * 0.65,
+            run: () => {
+              santa.tapped = true;
+              playSantaBellsSfx();
+              detonateRocket({ x: santa.x, y: santa.y - 8, isGrand: true, rgb: "255,214,112" });
+              for (let i = 0; i < 8; i++) {
+                spawnBgHeart(santa.x + (Math.random() - 0.5) * 44, santa.y, i % 2 === 0 ? "#ff7cb0" : "#ffd876");
+              }
+              showMiniBanner(SANTA_MESSAGES[santaTapCount % SANTA_MESSAGES.length]);
+              santaTapCount++;
+              hapticNotify("success");
+            }
+          });
+        }
+
+        const wCatDist = Math.hypot(cx - L.whiteCat.x, cy - (L.whiteCat.y - 6 * L.s));
+        if (wCatDist < L.whiteCat.r * 1.45) {
+          hits.push({
+            dist: wCatDist,
+            run: () => {
+              whiteCatJump = 1;
+              whiteCatHappy = 2.4;
+              whiteCatTaps++;
+              for (let i = 0; i < 4; i++) spawnBgHeart(L.whiteCat.x, L.whiteCat.y - 18 * L.s, "#ff8ab8");
+              playCatMeowSfx(false);
+              showMiniBanner(CAT_MESSAGES_WHITE[(whiteCatTaps - 1) % CAT_MESSAGES_WHITE.length]);
+              hapticImpact("light");
+            }
+          });
+        }
+
+        const bCatDist = Math.hypot(cx - L.blackCat.x, cy - (L.blackCat.y - 6 * L.s));
+        if (bCatDist < L.blackCat.r * 1.45) {
+          hits.push({
+            dist: bCatDist,
+            run: () => {
+              blackCatJump = 1;
+              blackCatHappy = 2.4;
+              blackCatTaps++;
+              for (let i = 0; i < 4; i++) spawnBgHeart(L.blackCat.x, L.blackCat.y - 18 * L.s, "#ffd876");
+              playCatMeowSfx(true);
+              showMiniBanner(CAT_MESSAGES_BLACK[(blackCatTaps - 1) % CAT_MESSAGES_BLACK.length]);
+              hapticImpact("light");
+            }
+          });
+        }
+
+        for (let i = 0; i < L.gifts.length; i++) {
+          const gc = L.gifts[i];
+          const gd = Math.hypot(cx - gc.x, cy - (gc.y - gc.size * 0.4));
+          if (gd < gc.size * 0.95) {
+            hits.push({
+              dist: gd,
+              run: () => {
+                const g = gifts[i];
+                g.opened = !g.opened;
+                if (g.opened) {
+                  for (let k = 0; k < 8; k++) {
+                    spawnBgHeart(gc.x, gc.y - gc.size * 0.7, k % 2 === 0 ? g.ribbon : "#ff8ab8");
+                  }
+                  playGiftPopSfx();
+                  showMiniBanner(g.msg);
+                  hapticNotify("success");
+                } else {
+                  playHouseSwitchSfx(false);
+                }
+              }
+            });
+          }
+        }
+
+        if (cx >= L.hx - L.houseW * 0.56 && cx <= L.hx + L.houseW * 0.56 &&
+            cy >= L.hy - L.houseH - 18 * L.s && cy <= L.hy + 8 * L.s) {
+          hits.push({
+            dist: Math.hypot(cx - L.hx, cy - (L.hy - L.houseH * 0.5)) * 0.95 + 12,
+            run: () => {
+              houseLightsOn = !houseLightsOn;
+              playHouseSwitchSfx(houseLightsOn);
+              spawnBgHeart(L.chimney.x, L.chimney.y - 6 * L.s, "#ff8ab8");
+              spawnBgHeart(L.chimney.x + 8 * L.s, L.chimney.y - 12 * L.s, "#ffd876");
+              showMiniBanner(houseLightsOn ? HOUSE_LIGHT_MSGS[0] : "уютная ночь под звёздами 🌙");
+              hapticImpact("light");
+            }
+          });
+        }
+
+        const curveMid = {
+          x: 0.25 * L.cityA.x + 0.5 * L.bridgeMid.x + 0.25 * L.cityB.x,
+          y: 0.25 * L.cityA.y + 0.5 * L.bridgeMid.y + 0.25 * L.cityB.y
+        };
+        const bridgeDist = Math.min(
+          Math.hypot(cx - L.cityA.x, cy - L.cityA.y),
+          Math.hypot(cx - L.cityB.x, cy - L.cityB.y),
+          Math.hypot(cx - L.bridgeMid.x, cy - L.bridgeMid.y),
+          Math.hypot(cx - curveMid.x, cy - curveMid.y)
+        );
+        if (bridgeDist < 42) {
+          hits.push({
+            dist: bridgeDist,
+            run: () => {
+              bridgeAnim = 0;
+              playBridgeSparkSfx();
+              showMiniBanner(formatDistanceLabel(state.distance) + " — но наши сердца всегда рядом ♥");
+              hapticImpact("medium");
+            }
+          });
+        }
+
+        if (hits.length > 0) {
+          hits.sort((a, b) => a.dist - b.dist);
+          hits[0].run();
+          return;
+        }
+
+        if (now - lastTapMs < 320) {
+          const next = SHAPES[(SHAPES.indexOf(toShape) + 1) % SHAPES.length];
+          setShape(next, cx, cy, false);
+          lastTapMs = 0;
+          return;
+        }
+
+        if (toShape === "tree" && Math.abs(cx - w * 0.5) < Math.min(w * 0.36, 165)) {
+          treeExtraLights = Math.min(18, treeExtraLights + 1);
+          showMiniBanner(TREE_COMPLIMENTS[(treeExtraLights - 1) % TREE_COMPLIMENTS.length]);
+        } else if (toShape === "flower" && Math.abs(cx - w * 0.5) < Math.min(w * 0.40, 185)) {
+          flowerTapCount++;
+          flowerPulse = 1;
+          playFlowerChimeSfx(flowerTapCount);
+          showMiniBanner(FLOWER_COMPLIMENTS[(flowerTapCount - 1) % FLOWER_COMPLIMENTS.length]);
+          const pGlyphs = ["✿", "❀", "✾", "♥", "✦"];
+          for (let i = 0; i < 18; i++) {
+            if (burst.length >= MAX_BURST) burst.shift();
+            const ang = (Math.PI * 2 * i) / 18 + (Math.random() - 0.5) * 0.3;
+            const spd = 68 + Math.random() * 125;
+            burst.push({
+              x: cx, y: cy,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 52,
+              life: 1,
+              decay: 0.65 + Math.random() * 0.45,
+              ch: pGlyphs[i % pGlyphs.length],
+              size: 12 + Math.random() * 7,
+              rgb: i % 2 === 0 ? "255,142,196" : "255,228,150"
+            });
+          }
+          ripples.push({ x: cx, y: cy, r: 10, maxR: 130, life: 0.9 });
+        }
+
+        spawnTapEffects(cx, cy, false, false);
+        lastTapMs = now;
+      }
+    }
+
+    canvas.addEventListener("pointerup", finishPointer);
+    canvas.addEventListener("pointercancel", finishPointer);
+
+    // Реакция на встряхивание телефона (метель) с поддержкой разрешения iOS 13+
+    let lastAccX = null, lastAccY = null, lastAccZ = null;
+    let motionBound = false;
+    function attachMotionListener() {
+      if (motionBound) return;
+      motionBound = true;
+      window.addEventListener("devicemotion", (ev) => {
+        const acc = ev && ev.accelerationIncludingGravity;
+        if (!acc || acc.x === null || acc.y === null || acc.z === null) return;
+        if (lastAccX !== null) {
+          const delta = Math.abs(acc.x - lastAccX) + Math.abs(acc.y - lastAccY) + Math.abs(acc.z - lastAccZ);
+          if (delta > 26 && hasStarted) {
+            triggerBlizzard();
+          }
+        }
+        lastAccX = acc.x;
+        lastAccY = acc.y;
+        lastAccZ = acc.z;
+      }, { passive: true });
+    }
+
+    function initDeviceMotion() {
+      try {
+        if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+          DeviceMotionEvent.requestPermission().then((res) => {
+            if (res === "granted") attachMotionListener();
+          }).catch(() => {});
+        } else {
+          attachMotionListener();
+        }
+      } catch (e) { /* ignore */ }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) clearSalvoTimers();
+    });
+    if (window.visualViewport && typeof window.visualViewport.addEventListener === "function") {
+      window.visualViewport.addEventListener("resize", resize);
+    }
+
+    // === ОСНОВНОЙ ЦИКЛ РЕНДЕРА ===
+    const srcOut = [0, 0, 0, 0, 0, 0, 0];
+    const tmpFlower = [0, 0, 0, 0, 0, 0, 0];
+    const dstOut = [0, 0, 0, 0, 0, 0, 0];
+    let lastFrameMs = performance.now();
+
+    function frame(nowMs) {
+      try {
+        const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000));
+        lastFrameMs = nowMs;
+        const nowSec = nowMs / 1000;
+        const elapsed = Math.max(0, (nowMs - animStartMs) / 1000);
+
+        if (whiteCatJump > 0) whiteCatJump = Math.max(0, whiteCatJump - dt * 2.1);
+        if (blackCatJump > 0) blackCatJump = Math.max(0, blackCatJump - dt * 2.1);
+        if (whiteCatHappy > 0) whiteCatHappy = Math.max(0, whiteCatHappy - dt);
+        if (blackCatHappy > 0) blackCatHappy = Math.max(0, blackCatHappy - dt);
+        if (flowerPulse > 0) flowerPulse = Math.max(0, flowerPulse - dt * 1.15);
+        if (blizzardTimer > 0) blizzardTimer = Math.max(0, blizzardTimer - dt);
+
+        if (hasStarted) {
+          autoYaw += dt * 0.30;
+          if (!isPointerDown) {
+            dragYaw += velYaw;
+            velYaw *= Math.pow(0.08, dt);
+          }
+          if (morphT < 1) {
+            morphT = Math.min(1, morphT + dt * 0.62);
+          }
+          if (state.autoCycle && !noteBackdrop.classList.contains("open")) {
+            if (nowMs - lastShapeSwitchMs > 9000) {
+              const next = SHAPES[(SHAPES.indexOf(toShape) + 1) % SHAPES.length];
+              setShape(next, w * 0.5, h * 0.45, true);
+            }
+          }
+          if (elapsed > 3.6 && !termReached) {
+            termReached = true;
+            if (termBlockEl) termBlockEl.classList.add("visible");
+            codeCard.classList.add("done");
+            updateLetterPointerVisibility();
+          }
+        } else {
+          autoYaw += dt * 0.22;
+        }
+
+        springScaleVel += (-springScaleOff * 18 - springScaleVel * 6) * dt;
+        springScaleOff += springScaleVel * dt;
+
+        hoverYaw += (mouseTargetX * 0.16 - hoverYaw) * Math.min(1, dt * 4);
+        hoverPitch += (mouseTargetY * 0.08 - hoverPitch) * Math.min(1, dt * 4);
+
+        const insets = getSafeInsets();
+        const safeTop = 76 + insets.top;
+        const safeBot = (state.showCode ? 198 : 36) + insets.bottom;
+        const safeH = Math.max(180, h - safeTop - safeBot);
+        const safeMidY = safeTop + safeH * 0.48;
+        const figDim = Math.min(w * 0.90, safeH * 0.94, 440);
+
+        // 1. Ночное небо, северное сияние, звёзды
+        ctx.fillStyle = cachedSkyGrad || "#050914";
+        ctx.fillRect(0, 0, w, h);
+
+        const aurBoost = blizzardTimer > 0 ? 1.9 : 1.0;
+        const aurX = w * (0.5 + 0.16 * Math.sin(nowSec * (blizzardTimer > 0 ? 0.65 : 0.22)));
+        const aurGrad = ctx.createRadialGradient(aurX, h * 0.24, 20, aurX, h * 0.24, Math.max(w, h) * 0.58);
+        aurGrad.addColorStop(0, "rgba(72, 214, 184, " + Math.min(0.28, 0.12 * aurBoost).toFixed(3) + ")");
+        aurGrad.addColorStop(0.45, "rgba(116, 152, 255, " + Math.min(0.20, 0.08 * aurBoost).toFixed(3) + ")");
+        aurGrad.addColorStop(1, "rgba(5, 9, 20, 0)");
+        ctx.fillStyle = aurGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        for (let i = 0; i < bgStars.length; i++) {
+          const st = bgStars[i];
+          const a = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(nowSec * st.speed + st.phase));
+          ctx.fillStyle = "rgba(224,240,255," + a.toFixed(3) + ")";
+          ctx.beginPath();
+          ctx.arc(st.x * w, st.y * h, st.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (hasStarted && state.nyMode) {
+          if (!shootingStar) {
+            nextShootingStarSec -= dt;
+            if (nextShootingStarSec <= 0) {
+              spawnShootingStar();
+              nextShootingStarSec = 18 + Math.random() * 14;
+            }
+          } else {
+            shootingStar.x += shootingStar.vx * dt;
+            shootingStar.y += shootingStar.vy * dt;
+            shootingStar.life -= dt * 0.28;
+            const tailX = shootingStar.x - shootingStar.vx * 0.22;
+            const tailY = shootingStar.y - shootingStar.vy * 0.22;
+            const sg = ctx.createLinearGradient(tailX, tailY, shootingStar.x, shootingStar.y);
+            sg.addColorStop(0, "rgba(255,244,190,0)");
+            sg.addColorStop(1, "rgba(255,244,190," + Math.max(0, shootingStar.life).toFixed(3) + ")");
+            ctx.strokeStyle = sg;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(tailX, tailY);
+            ctx.lineTo(shootingStar.x, shootingStar.y);
+            ctx.stroke();
+            ctx.fillStyle = "#fff8d6";
+            ctx.beginPath();
+            ctx.arc(shootingStar.x, shootingStar.y, 3.4, 0, Math.PI * 2);
+            ctx.fill();
+            if (shootingStar.life <= 0 || shootingStar.x > w + 60 || shootingStar.y > h + 60) {
+              shootingStar = null;
+            }
+          }
+        }
+
+        ctx.fillStyle = "rgba(180, 212, 245, 0.06)";
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        ctx.lineTo(0, h - 54);
+        ctx.quadraticCurveTo(w * 0.28, h - 92, w * 0.54, h - 58);
+        ctx.quadraticCurveTo(w * 0.8, h - 26, w, h - 68);
+        ctx.lineTo(w, h);
+        ctx.closePath();
+        ctx.fill();
+
+        drawBackgroundScene(dt, nowSec);
+        drawSantaSleigh(dt, nowSec);
+
+        const glowR = figDim * 0.72;
+        const gGrad = ctx.createRadialGradient(w * 0.5, safeMidY, 4, w * 0.5, safeMidY, glowR);
+        if (toShape === "tree") {
+          gGrad.addColorStop(0, "rgba(42,190,104,0.16)");
+          gGrad.addColorStop(0.55, "rgba(255,212,112,0.05)");
+        } else if (toShape === "heart") {
+          gGrad.addColorStop(0, "rgba(244,58,118,0.19)");
+          gGrad.addColorStop(0.55, "rgba(255,140,180,0.05)");
+        } else if (toShape === "enya") {
+          gGrad.addColorStop(0, "rgba(255,118,178,0.21)");
+          gGrad.addColorStop(0.55, "rgba(255,218,140,0.06)");
+        } else if (toShape === "flower" && state.theme === "pine") {
+          gGrad.addColorStop(0, "rgba(248,86,152,0.18)");
+          gGrad.addColorStop(0.55, "rgba(255,218,140,0.05)");
+        } else {
+          gGrad.addColorStop(0, "rgba(" + accentRgb[0] + "," + accentRgb[1] + "," + accentRgb[2] + ",0.18)");
+          gGrad.addColorStop(0.55, "rgba(" + accentRgb[0] + "," + accentRgb[1] + "," + accentRgb[2] + ",0.04)");
+        }
+        gGrad.addColorStop(1, "rgba(5,2,5,0)");
+        ctx.fillStyle = gGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // 2. Снег и метель
+        if (state.showParticles) {
+          const speedMult = blizzardTimer > 0 ? 4.2 : 1.0;
+          const windX = blizzardTimer > 0 ? 0.28 : 0.0;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          for (let i = 0; i < AMBIENT_COUNT; i++) {
+            const p = ambient[i];
+            if (state.nyMode) {
+              p.y += p.vy * speedMult * dt;
+              p.x += (Math.sin(nowSec * 0.8 + p.phase) * 0.014 + p.drift * 0.25 + windX) * dt;
+              if (p.y > 1.04) {
+                p.y = -0.04;
+                p.x = Math.random();
+              }
+            } else {
+              p.y -= p.vy * 0.45 * dt;
+              p.x += Math.sin(nowSec * 0.5 + p.phase) * 0.008 * dt;
+              if (p.y < -0.04) {
+                p.y = 1.04;
+                p.x = Math.random();
+              }
+            }
+            if (p.x < -0.04) p.x = 1.04;
+            if (p.x > 1.04) p.x = -0.04;
+
+            const px = p.x * w;
+            const py = p.y * h;
+            const pulse = 0.72 + 0.28 * Math.sin(nowSec * 1.4 + p.phase);
+            const alpha = Math.min(0.95, p.alpha * pulse * (blizzardTimer > 0 ? 1.15 : (state.nyMode ? 0.72 : 0.48)));
+
+            if (state.nyMode && p.isFlake) {
+              ctx.font = "500 " + (8 + Math.round(p.r * 2.2)) + "px var(--mono)";
+              ctx.fillStyle = "rgba(232,244,255," + alpha.toFixed(3) + ")";
+              ctx.fillText("❄", px, py);
+            } else {
+              ctx.fillStyle = state.nyMode
+                ? "rgba(255,244,230," + alpha.toFixed(3) + ")"
+                : "rgba(" + accentRgb[0] + "," + accentRgb[1] + "," + accentRgb[2] + "," + alpha.toFixed(3) + ")";
+              ctx.beginPath();
+              ctx.arc(px, py, p.r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        // 2.5. Фоновые новогодние фейерверки
+        if (hasStarted && state.nyMode && state.nyFireworks && !noteBackdrop.classList.contains("open")) {
+          nextAutoRocketSec -= dt;
+          if (nextAutoRocketSec <= 0) {
+            spawnRocket(w * (0.14 + Math.random() * 0.72), h * (0.16 + Math.random() * 0.28), false);
+            nextAutoRocketSec = 2.8 + Math.random() * 3.4;
+          }
+        }
+        for (let i = rockets.length - 1; i >= 0; i--) {
+          const rk = rockets[i];
+          rk.trail.push([rk.x, rk.y]);
+          if (rk.trail.length > 7) rk.trail.shift();
+          rk.x += rk.vx * dt;
+          rk.y += rk.vy * dt;
+          for (let t = 0; t < rk.trail.length; t++) {
+            const tp = rk.trail[t];
+            const k = (t + 1) / rk.trail.length;
+            ctx.fillStyle = "rgba(" + rk.rgb + "," + (k * 0.45).toFixed(3) + ")";
+            ctx.beginPath();
+            ctx.arc(tp[0], tp[1], 1.2 * k + 0.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = "rgba(255,250,235,0.95)";
+          ctx.beginPath();
+          ctx.arc(rk.x, rk.y, rk.isGrand ? 2.4 : 1.7, 0, Math.PI * 2);
+          ctx.fill();
+          if (rk.y <= rk.targetY) {
+            detonateRocket(rk);
+            rockets.splice(i, 1);
+          }
+        }
+        for (let i = fwSparks.length - 1; i >= 0; i--) {
+          const sp = fwSparks[i];
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.vy += 42 * dt;
+          sp.vx *= Math.pow(0.45, dt);
+          sp.life -= sp.decay * dt;
+          if (sp.life <= 0) {
+            fwSparks.splice(i, 1);
+            continue;
+          }
+          ctx.fillStyle = "rgba(" + sp.rgb + "," + Math.min(1, sp.life).toFixed(3) + ")";
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, sp.r * (0.45 + 0.55 * sp.life), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 3. Рендер 3D ASCII-фигуры
+        const fontSize = Math.max(7, Math.min(10, Math.floor(figDim / 41)));
+        const cellW = Math.round(fontSize * 0.65);
+        const cellH = Math.round(fontSize * 1.06);
+        const cols = Math.max(24, Math.floor((figDim * 1.08) / cellW));
+        const rows = Math.max(18, Math.floor((figDim * 1.04) / cellH));
+
+        if (cols !== bufCols || rows !== bufRows) {
+          bufCols = cols;
+          bufRows = rows;
+          const totalCells = cols * rows;
+          zbuf = new Float32Array(totalCells);
+          sbuf = new Float32Array(totalCells);
+          cbuf = new Uint8Array(totalCells);
+        }
+        zbuf.fill(-9999);
+        sbuf.fill(-1);
+        cbuf.fill(0);
+
+        const isMorphing = morphT < 1;
+        const needFlower = fromShape === "flower" || toShape === "flower";
+        const needHeart = fromShape === "heart" || toShape === "heart";
+        const needTree = fromShape === "tree" || toShape === "tree" || fromShape === "enya" || toShape === "enya";
+
+        const pulseWave = Math.sin(flowerPulse * Math.PI);
+        const bloomBase = hasStarted ? easeOutCubic((elapsed - 0.1) / 3.6) : 0.78;
+        const bloom = Math.min(1.18, bloomBase + pulseWave * 0.22);
+        const zoomIn = hasStarted ? (0.86 + 0.14 * easeOutCubic(elapsed / 2.8)) : 0.94;
+        const totalScale = (1 + springScaleOff + pulseWave * 0.06) * zoomIn;
+
+        const baseScale = Math.min(cols * cellW, rows * cellH) * 0.36 * totalScale;
+        const originX = w * 0.5;
+        const originY = safeMidY;
+
+        const rotFlower = autoYaw + dragYaw + hoverYaw;
+        const camTilt = 0.76 + 0.08 * Math.sin(nowSec * 0.55) + dragPitch + hoverPitch;
+        const cosCam = Math.cos(camTilt);
+        const sinCam = Math.sin(camTilt);
+
+        let beatScale = 1;
+        let cosHY = 1, sinHY = 0, cosHP = 1, sinHP = 0;
+        if (needHeart) {
+          const p = (nowSec * 1.15) % 1;
+          beatScale = (1 + 0.075 * Math.exp(-Math.pow((p - 0.12) / 0.07, 2)) + 0.045 * Math.exp(-Math.pow((p - 0.30) / 0.08, 2))) * 1.02;
+          const hYaw = Math.sin(nowSec * 0.55) * 0.32 + dragYaw + hoverYaw;
+          const hPitch = Math.sin(nowSec * 0.4) * 0.08 + dragPitch + hoverPitch;
+          cosHY = Math.cos(hYaw); sinHY = Math.sin(hYaw);
+          cosHP = Math.cos(hPitch); sinHP = Math.sin(hPitch);
+        }
+
+        let cosTY = 1, sinTY = 0, cosTP = 1, sinTP = 0;
+        if (needTree) {
+          const tYaw = toShape === "enya"
+            ? (Math.sin(nowSec * 0.65) * 0.28 + dragYaw + hoverYaw)
+            : (autoYaw * 1.2 + dragYaw + hoverYaw);
+          const tPitch = 0.08 + 0.05 * Math.sin(nowSec * 0.42) + dragPitch + hoverPitch;
+          cosTY = Math.cos(tYaw); sinTY = Math.sin(tYaw);
+          cosTP = Math.cos(tPitch); sinTP = Math.sin(tPitch);
+        }
+
+        for (let i = 0; i < TOTAL_SAMPLES; i++) {
+          if (needFlower) {
+            evalFlowerSample(i, bloom, pulseWave, rotFlower, cosCam, sinCam, nowSec, tmpFlower);
+          }
+
+          let x, y, z, nx, ny, nz, role, light;
+          if (!isMorphing) {
+            getShapeCoords(toShape, i, bloom, tmpFlower, cosHY, sinHY, cosHP, sinHP, beatScale, cosTY, sinTY, cosTP, sinTP, dstOut);
+            x = dstOut[0]; y = dstOut[1]; z = dstOut[2];
+            nx = dstOut[3]; ny = dstOut[4]; nz = dstOut[5];
+            role = dstOut[6];
+            light = toShape === "flower" ? LIGHT_FLOWER : toShape === "heart" ? LIGHT_HEART : LIGHT_TREE;
+          } else {
+            getShapeCoords(fromShape, i, bloom, tmpFlower, cosHY, sinHY, cosHP, sinHP, beatScale, cosTY, sinTY, cosTP, sinTP, srcOut);
+            getShapeCoords(toShape, i, bloom, tmpFlower, cosHY, sinHY, cosHP, sinHP, beatScale, cosTY, sinTY, cosTP, sinTP, dstOut);
+            const localT = Math.max(0, Math.min(1, (morphT - pointDelay[i]) / 0.76));
+            const k = easeInOutCubic(localT);
+            const inv = 1 - k;
+            const lx = srcOut[0] * inv + dstOut[0] * k;
+            const ly = srcOut[1] * inv + dstOut[1] * k;
+            const lz = srcOut[2] * inv + dstOut[2] * k;
+            const swirlAng = Math.sin(k * Math.PI) * pointSwirl[i];
+            const cS = Math.cos(swirlAng), sS = Math.sin(swirlAng);
+            const burstOut = 1 + Math.sin(k * Math.PI) * 0.28;
+            x = (lx * cS - lz * sS) * burstOut;
+            y = ly * burstOut;
+            z = (lx * sS + lz * cS) * burstOut;
+            nx = srcOut[3] * inv + dstOut[3] * k;
+            ny = srcOut[4] * inv + dstOut[4] * k;
+            nz = srcOut[5] * inv + dstOut[5] * k;
+            const nl = Math.hypot(nx, ny, nz) || 1;
+            nx /= nl; ny /= nl; nz /= nl;
+            role = k < 0.5 ? srcOut[6] : dstOut[6];
+            light = k < 0.5
+              ? (fromShape === "flower" ? LIGHT_FLOWER : fromShape === "heart" ? LIGHT_HEART : LIGHT_TREE)
+              : (toShape === "flower" ? LIGHT_FLOWER : toShape === "heart" ? LIGHT_HEART : LIGHT_TREE);
+          }
+
+          const sx = Math.floor(cols * 0.5 + (x * baseScale) / cellW);
+          const sy = Math.floor(rows * 0.52 - (y * baseScale) / cellH);
+          if (sx < 0 || sx >= cols || sy < 0 || sy >= rows) continue;
+          const bIdx = sy * cols + sx;
+          if (z <= zbuf[bIdx]) continue;
+
+          zbuf[bIdx] = z;
+          if (role === 1) {
+            cbuf[bIdx] = 1;
+            sbuf[bIdx] = 0.88 + 0.12 * Math.sin(nowSec * 3.8 + i);
+          } else {
+            const diff = Math.max(0, nx * light[0] + ny * light[1] + nz * light[2]);
+            let shade = 0.18 + 0.66 * diff;
+            if (role === 0) {
+              const edgeRim = Math.pow(Math.abs(fV[i]), 2.1) * 0.24;
+              const tipGlow = Math.pow(fU[i], 2.8) * 0.16;
+              const wavePos = 1 - flowerPulse;
+              const pulseGlow = flowerPulse > 0.02
+                ? Math.exp(-Math.pow((fU[i] - wavePos) / 0.20, 2)) * 0.42
+                : 0;
+              const tierBoost = fTier[i] === 0 ? 0.14 : fTier[i] === 1 ? 0.04 : -0.02;
+              shade = Math.min(1, shade + edgeRim + tipGlow + pulseGlow + tierBoost);
+            } else if (role === 2) {
+              const rim = Math.pow(Math.max(0, 1 - Math.abs(nz)), 1.6);
+              shade = Math.min(1, shade + 0.14 * rim + 0.12 * (beatScale - 1));
+            } else if (role === 3) {
+              const rim = Math.pow(Math.max(0, 1 - Math.abs(nz)), 1.8);
+              shade = Math.min(1, shade + 0.15 * rim);
+            }
+            cbuf[bIdx] = role;
+            sbuf[bIdx] = Math.max(0, Math.min(1, shade));
+          }
+        }
+
+        const treeWeight = toShape === "tree" ? (isMorphing ? morphT : 1) : (fromShape === "tree" && isMorphing ? 1 - morphT : 0);
+        if (treeWeight > 0.18) {
+          const gCount = 120;
+          for (let i = 0; i < gCount; i++) {
+            const u = 0.08 + (i / gCount) * 0.84;
+            const theta = u * Math.PI * 11.5;
+            const tierWave = (u * 5) % 1;
+            const tierFlare = 0.68 + 0.38 * Math.pow(1 - tierWave, 0.72);
+            const rad = ((1 - u * 0.94) * 0.78 * tierFlare + 0.04) * treeWeight;
+            const y0 = -0.58 + u * 1.44 - 0.04 * (1 - tierWave);
+            const x0 = Math.cos(theta) * rad;
+            const z0 = Math.sin(theta) * rad;
+            const rx = x0 * cosTY - z0 * sinTY;
+            const rz1 = x0 * sinTY + z0 * cosTY;
+            const ry = y0 * cosTP - rz1 * sinTP;
+            const rz = y0 * sinTP + rz1 * cosTP;
+            const sx = Math.floor(cols * 0.5 + (rx * baseScale) / cellW);
+            const sy = Math.floor(rows * 0.52 - (ry * baseScale) / cellH);
+            if (sx < 0 || sx >= cols || sy < 0 || sy >= rows) continue;
+            const bIdx = sy * cols + sx;
+            if (rz + 0.05 > zbuf[bIdx]) {
+              zbuf[bIdx] = rz + 0.05;
+              cbuf[bIdx] = i % 3 === 0 ? 6 : i % 3 === 1 ? 8 : 9;
+              sbuf[bIdx] = 0.72 + 0.28 * Math.sin(nowSec * 3.8 + i * 1.1);
+            }
+          }
+          for (let eIdx = 0; eIdx < treeExtraLights; eIdx++) {
+            const u = 0.14 + ((eIdx * 0.618) % 0.72);
+            const theta = eIdx * 2.39996 + 0.6;
+            const rad = ((1 - u * 0.92) * 0.76 + 0.05) * treeWeight;
+            const x0 = Math.cos(theta) * rad;
+            const z0 = Math.sin(theta) * rad;
+            const y0 = -0.52 + u * 1.38;
+            const rx = x0 * cosTY - z0 * sinTY;
+            const rz1 = x0 * sinTY + z0 * cosTY;
+            const ry = y0 * cosTP - rz1 * sinTP;
+            const rz = y0 * sinTP + rz1 * cosTP;
+            const sx = Math.floor(cols * 0.5 + (rx * baseScale) / cellW);
+            const sy = Math.floor(rows * 0.52 - (ry * baseScale) / cellH);
+            if (sx >= 0 && sx < cols && sy >= 0 && sy < rows) {
+              const bIdx = sy * cols + sx;
+              zbuf[bIdx] = rz + 0.14;
+              cbuf[bIdx] = 7;
+              sbuf[bIdx] = 0.9 + 0.1 * Math.sin(nowSec * 7 + eIdx);
+            }
+          }
+          const starOffsets = [[0, 0], [0, -0.06], [0, 0.06], [-0.06, 0], [0.06, 0]];
+          for (let k = 0; k < starOffsets.length; k++) {
+            const sx0 = starOffsets[k][0];
+            const sy0 = 0.92 * treeWeight + starOffsets[k][1];
+            const rx = sx0 * cosTY;
+            const rz1 = sx0 * sinTY;
+            const ry = sy0 * cosTP - rz1 * sinTP;
+            const rz = sy0 * sinTP + rz1 * cosTP;
+            const sx = Math.floor(cols * 0.5 + (rx * baseScale) / cellW);
+            const sy = Math.floor(rows * 0.52 - (ry * baseScale) / cellH);
+            if (sx >= 0 && sx < cols && sy >= 0 && sy < rows) {
+              const bIdx = sy * cols + sx;
+              zbuf[bIdx] = rz + 0.25;
+              cbuf[bIdx] = 7;
+              sbuf[bIdx] = 0.85 + 0.15 * Math.sin(nowSec * 5 + k);
+            }
+          }
+        }
+
+        const wLen = wordChars.length;
+        ctx.font = '600 ' + fontSize + 'px "JetBrains Mono", monospace';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const useRoseFlower = state.theme === "pine";
+
+        for (let r = 0; r < rows; r++) {
+          const py = originY + (r - rows * 0.52) * cellH;
+          const rowOff = r * cols;
+          for (let c = 0; c < cols; c++) {
+            const bIdx = rowOff + c;
+            const shade = sbuf[bIdx];
+            if (shade < 0) continue;
+            const role = cbuf[bIdx];
+            const px = originX + (c - cols * 0.5) * cellW;
+            if (role === 1) {
+              ctx.fillStyle = "rgb(255,222,128)";
+              ctx.fillText("•", px, py);
+            } else if (role === 7) {
+              ctx.fillStyle = "rgb(255,232,140)";
+              ctx.fillText("★", px, py);
+            } else if (role === 6) {
+              ctx.fillStyle = "rgb(255,214,112)";
+              ctx.fillText("●", px, py);
+            } else if (role === 8) {
+              ctx.fillStyle = "rgb(255,104,148)";
+              ctx.fillText("●", px, py);
+            } else if (role === 9) {
+              ctx.fillStyle = "rgb(132,222,255)";
+              ctx.fillText("●", px, py);
+            } else {
+              const li = Math.max(0, Math.min(255, (shade * 255) | 0));
+              if (role === 2) ctx.fillStyle = heartLut[li];
+              else if (role === 3) ctx.fillStyle = treeLut[li];
+              else if (role === 4) ctx.fillStyle = trunkLut[li];
+              else if (role === 10) ctx.fillStyle = enyaLut[li];
+              else ctx.fillStyle = useRoseFlower ? flowerRoseLut[li] : shadeLut[li];
+              const ch = wordChars[(c + r * 3) % wLen];
+              ctx.fillText(ch, px, py);
+            }
+          }
+        }
+
+        // 4. Волновые кольца, сердечки фона и частицы-вспышки от тапов
+        for (let i = ripples.length - 1; i >= 0; i--) {
+          const rp = ripples[i];
+          rp.life -= dt * 1.45;
+          if (rp.life <= 0) {
+            ripples.splice(i, 1);
+            continue;
+          }
+          rp.r += (rp.maxR - rp.r) * Math.min(1, dt * 6);
+          ctx.strokeStyle = state.nyMode
+            ? "rgba(255,222,148," + (rp.life * 0.48).toFixed(3) + ")"
+            : "rgba(" + accentRgb[0] + "," + accentRgb[1] + "," + accentRgb[2] + "," + (rp.life * 0.45).toFixed(3) + ")";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        for (let i = bgHearts.length - 1; i >= 0; i--) {
+          const bh = bgHearts[i];
+          bh.x += bh.vx * dt;
+          bh.y += bh.vy * dt;
+          bh.vy += 18 * dt;
+          bh.life -= dt * 0.72;
+          if (bh.life <= 0) {
+            bgHearts.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = bh.life;
+          ctx.font = "600 " + Math.round(bh.size) + "px sans-serif";
+          ctx.fillStyle = bh.color;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("♥", bh.x, bh.y);
+          ctx.restore();
+        }
+
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (let i = burst.length - 1; i >= 0; i--) {
+          const bp = burst[i];
+          bp.x += bp.vx * dt;
+          bp.y += bp.vy * dt;
+          bp.vy += 130 * dt;
+          bp.vx *= Math.pow(0.28, dt);
+          bp.life -= bp.decay * dt;
+          if (bp.life <= 0) {
+            burst.splice(i, 1);
+            continue;
+          }
+          ctx.font = "600 " + Math.round(bp.size) + 'px "JetBrains Mono", monospace';
+          ctx.fillStyle = "rgba(" + bp.rgb + "," + Math.max(0, Math.min(1, bp.life)).toFixed(3) + ")";
+          ctx.fillText(bp.ch, bp.x, bp.y);
+        }
+
+        // Автопрокрутка нижней части кода (верхние таймеры закреплены; ручной скролл не перебивается)
+        if (hasStarted && state.showCode && codeScrollWrap && !codeUserScrolled) {
+          const maxScroll = Math.max(0, codeScrollWrap.scrollHeight - codeScrollWrap.clientHeight);
+          if (maxScroll > 0 && elapsed < 4.5) {
+            const prog = easeOutCubic((elapsed - 0.15) / 4.0);
+            codeScrollWrap.scrollTop = prog * maxScroll;
+          }
+        }
+      } catch (err) {
+        if (nowMs - lastFrameErrMs > 1000) {
+          lastFrameErrMs = nowMs;
+          console.error("[frame error]", err);
+        }
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    // === СЕКРЕТНАЯ ЗАПИСКА (3 СЛАЙДА + СЛОЙ «СОТРИ ПАЛЬЦЕМ») ===
+    let noteSlideIdx = 0;
+    const noteClearedSlides = [false, false, false];
+    let isScratchDrawing = false;
+    let scratchMovesCount = 0;
+    let pendingNoteText = "";
+    let scratchCtx = null;
+    let scratchFxCtx = null;
+    let scratchW = 0;
+    let scratchH = 0;
+    let scratchLastPt = null;
+    const scratchSparks = [];
+    let scratchFxRaf = 0;
+
+    function getNoteSlides() {
+      const s = [];
+      s.push({
+        title: state.noteTitle || "маленькое письмо",
+        text: state.noteText || "",
+        image: state.noteImage || ""
+      });
+      if ((state.note2Title || "").trim() || (state.note2Text || "").trim() || (state.note2Image || "").trim()) {
+        s.push({
+          title: state.note2Title || "за что я тебя ценю",
+          text: state.note2Text || "",
+          image: state.note2Image || ""
+        });
+      }
+      if ((state.note3Title || "").trim() || (state.note3Text || "").trim() || (state.note3Image || "").trim()) {
+        s.push({
+          title: state.note3Title || "планы на 2027",
+          text: state.note3Text || "",
+          image: state.note3Image || ""
+        });
+      }
+      return s;
+    }
+
+    function stepScratchFx() {
+      if (!scratchFxCtx || !noteScratchFxCanvas) {
+        scratchFxRaf = 0;
+        return;
+      }
+      scratchFxCtx.clearRect(0, 0, scratchW, scratchH);
+      for (let i = scratchSparks.length - 1; i >= 0; i--) {
+        const sp = scratchSparks[i];
+        sp.x += sp.vx * 0.016;
+        sp.y += sp.vy * 0.016;
+        sp.vy += 90 * 0.016;
+        sp.life -= 0.022;
+        if (sp.life <= 0) {
+          scratchSparks.splice(i, 1);
+          continue;
+        }
+        scratchFxCtx.save();
+        scratchFxCtx.globalAlpha = Math.max(0, sp.life);
+        scratchFxCtx.fillStyle = sp.color;
+        scratchFxCtx.font = "600 " + Math.round(sp.size) + "px sans-serif";
+        scratchFxCtx.textAlign = "center";
+        scratchFxCtx.textBaseline = "middle";
+        scratchFxCtx.fillText(sp.ch, sp.x, sp.y);
+        scratchFxCtx.restore();
+      }
+      if (scratchSparks.length > 0) {
+        scratchFxRaf = requestAnimationFrame(stepScratchFx);
+      } else {
+        scratchFxRaf = 0;
+      }
+    }
+
+    function playScratchRevealSparkles() {
+      if (!noteScratchFxCanvas) return;
+      const cw = scratchW || noteScratchFxCanvas.clientWidth || 320;
+      const ch = scratchH || noteScratchFxCanvas.clientHeight || 220;
+      const glyphs = ["✦", "❄", "✧", "♥"];
+      const colors = ["#ffe9ad", "#ff8ab8", "#bce8ff", "#ffffff"];
+      for (let i = 0; i < 42; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 24 + Math.random() * 140;
+        scratchSparks.push({
+          x: cw * (0.2 + Math.random() * 0.6),
+          y: ch * (0.2 + Math.random() * 0.6),
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 36,
+          size: 9 + Math.random() * 8,
+          life: 0.75 + Math.random() * 0.55,
+          ch: glyphs[i % glyphs.length],
+          color: colors[i % colors.length]
+        });
+      }
+      if (!scratchFxRaf) {
+        scratchFxRaf = requestAnimationFrame(stepScratchFx);
+      }
+    }
+
+    function startNoteTyping(fullText, instant) {
+      if (noteTypingTimer) {
+        clearInterval(noteTypingTimer);
+        noteTypingTimer = null;
+      }
+      const txt = fullText || "";
+      if (instant) {
+        noteTextView.textContent = txt;
+        return;
+      }
+      noteTextView.textContent = "";
+      const chars = Array.from(txt);
+      let i = 0;
+      noteTypingTimer = setInterval(() => {
+        if (i >= chars.length) {
+          clearInterval(noteTypingTimer);
+          noteTypingTimer = null;
+          return;
+        }
+        noteTextView.textContent += chars[i++];
+      }, 16);
+    }
+
+    function getScratchedRatio() {
+      if (!scratchCtx || !noteScratchCanvas) return 0;
+      try {
+        const cw = noteScratchCanvas.width;
+        const ch = noteScratchCanvas.height;
+        const data = scratchCtx.getImageData(0, 0, cw, ch).data;
+        const step = Math.max(8, Math.floor(cw / 28));
+        let total = 0;
+        let cleared = 0;
+        for (let y = 0; y < ch; y += step) {
+          for (let x = 0; x < cw; x += step) {
+            total++;
+            if (data[(y * cw + x) * 4 + 3] < 128) cleared++;
+          }
+        }
+        return total > 0 ? cleared / total : 0;
+      } catch (e) {
+        return scratchMovesCount >= 24 ? 1 : 0;
+      }
+    }
+
+    function clearScratchLayer(instant) {
+      if (!noteScratchCanvas) return;
+      if (instant) {
+        noteScratchCanvas.classList.add("no-trans");
+        noteScratchCanvas.classList.add("cleared");
+        if (noteScratchWrap) noteScratchWrap.classList.remove("locked");
+        if (noteRevealBtn) noteRevealBtn.style.display = "none";
+        void noteScratchCanvas.offsetWidth;
+        noteScratchCanvas.classList.remove("no-trans");
+        return;
+      }
+      if (!noteClearedSlides[noteSlideIdx]) {
+        noteClearedSlides[noteSlideIdx] = true;
+        playScratchRevealSparkles();
+        if (noteContentInner) {
+          noteContentInner.classList.remove("revealed");
+          void noteContentInner.offsetWidth;
+          noteContentInner.classList.add("revealed");
+        }
+        hapticImpact("light");
+        startNoteTyping(pendingNoteText, false);
+      }
+      noteScratchCanvas.classList.add("cleared");
+      if (noteScratchWrap) noteScratchWrap.classList.remove("locked");
+      if (noteRevealBtn) noteRevealBtn.style.display = "none";
+    }
+
+    function initScratchLayer() {
+      if (!noteScratchCanvas || !noteScratchWrap) return;
+      if (noteClearedSlides[noteSlideIdx]) { clearScratchLayer(true); return; }
+      const rect = noteScratchWrap.getBoundingClientRect();
+      const cw = Math.max(220, Math.round(rect.width || 320));
+      const ch = Math.max(220, Math.round(rect.height || 340));
+      scratchW = cw;
+      scratchH = ch;
+      const d = Math.min(2, window.devicePixelRatio || 1);
+      noteScratchCanvas.width = cw * d;
+      noteScratchCanvas.height = ch * d;
+      noteScratchCanvas.style.width = cw + "px";
+      noteScratchCanvas.style.height = ch + "px";
+      scratchCtx = noteScratchCanvas.getContext("2d");
+      scratchCtx.setTransform(d, 0, 0, d, 0, 0);
+
+      if (noteScratchFxCanvas) {
+        noteScratchFxCanvas.width = cw * d;
+        noteScratchFxCanvas.height = ch * d;
+        noteScratchFxCanvas.style.width = cw + "px";
+        noteScratchFxCanvas.style.height = ch + "px";
+        scratchFxCtx = noteScratchFxCanvas.getContext("2d");
+        scratchFxCtx.setTransform(d, 0, 0, d, 0, 0);
+      }
+
+      scratchMovesCount = 0;
+      scratchLastPt = null;
+      noteScratchCanvas.classList.add("no-trans");
+      noteScratchCanvas.classList.remove("cleared");
+      if (noteScratchWrap) {
+        noteScratchWrap.scrollTop = 0;
+        noteScratchWrap.classList.add("locked");
+      }
+
+      scratchCtx.globalCompositeOperation = "source-over";
+      const grad = scratchCtx.createLinearGradient(0, 0, cw, ch);
+      grad.addColorStop(0, "#1c1f35");
+      grad.addColorStop(0.5, "#2b2944");
+      grad.addColorStop(1, "#1e1b2f");
+      scratchCtx.fillStyle = grad;
+      scratchCtx.fillRect(0, 0, cw, ch);
+
+      for (let i = 0; i < 42; i++) {
+        scratchCtx.fillStyle = "rgba(225, 240, 255, " + (0.08 + Math.random() * 0.24).toFixed(2) + ")";
+        scratchCtx.beginPath();
+        scratchCtx.arc(Math.random() * cw, Math.random() * ch, 1 + Math.random() * 2.5, 0, Math.PI * 2);
+        scratchCtx.fill();
+      }
+      scratchCtx.fillStyle = "rgba(255, 232, 178, 0.96)";
+      scratchCtx.font = "600 13px 'JetBrains Mono', monospace";
+      scratchCtx.textAlign = "center";
+      scratchCtx.textBaseline = "middle";
+      scratchCtx.fillText("❄ сотри пальцем ❄", cw / 2, ch / 2 - 10);
+      scratchCtx.fillStyle = "rgba(222, 214, 240, 0.72)";
+      scratchCtx.font = "500 11px 'Inter', sans-serif";
+      scratchCtx.fillText("проведи по инею, чтобы открыть письмо", cw / 2, ch / 2 + 12);
+      void noteScratchCanvas.offsetWidth;
+      noteScratchCanvas.classList.remove("no-trans");
+      if (noteRevealBtn) noteRevealBtn.style.display = "inline-flex";
+    }
+
+    function scratchAt(ev) {
+      if (!scratchCtx || noteClearedSlides[noteSlideIdx]) return;
+      const rect = noteScratchCanvas.getBoundingClientRect();
+      const x = (ev.clientX || (ev.touches && ev.touches[0] && ev.touches[0].clientX) || 0) - rect.left;
+      const y = (ev.clientY || (ev.touches && ev.touches[0] && ev.touches[0].clientY) || 0) - rect.top;
+      scratchCtx.globalCompositeOperation = "destination-out";
+      scratchCtx.fillStyle = "#000";
+      scratchCtx.beginPath();
+      scratchCtx.arc(x, y, 28, 0, Math.PI * 2);
+      scratchCtx.fill();
+      if (scratchLastPt) {
+        scratchCtx.strokeStyle = "#000";
+        scratchCtx.lineWidth = 54;
+        scratchCtx.lineCap = "round";
+        scratchCtx.beginPath();
+        scratchCtx.moveTo(scratchLastPt.x, scratchLastPt.y);
+        scratchCtx.lineTo(x, y);
+        scratchCtx.stroke();
+      }
+      scratchLastPt = { x, y };
+      scratchMovesCount++;
+      if (scratchMovesCount % 5 === 0 && getScratchedRatio() >= 0.40) {
+        clearScratchLayer(false);
+      }
+    }
+
+    if (noteScratchCanvas) {
+      noteScratchCanvas.addEventListener("pointerdown", (e) => {
+        isScratchDrawing = true;
+        scratchLastPt = null;
+        try { noteScratchCanvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+        scratchAt(e);
+      });
+      noteScratchCanvas.addEventListener("pointermove", (e) => {
+        if (isScratchDrawing) scratchAt(e);
+      });
+      const endSc = () => {
+        if (isScratchDrawing && !noteClearedSlides[noteSlideIdx] && getScratchedRatio() >= 0.40) {
+          clearScratchLayer(false);
+        }
+        isScratchDrawing = false;
+        scratchLastPt = null;
+      };
+      noteScratchCanvas.addEventListener("pointerup", endSc);
+      noteScratchCanvas.addEventListener("pointercancel", endSc);
+    }
+
+    function renderNoteSlide(instant, dir) {
+      const slides = getNoteSlides();
+      if (noteSlideIdx >= slides.length) noteSlideIdx = 0;
+      if (noteSlideIdx < 0) noteSlideIdx = slides.length - 1;
+      const sl = slides[noteSlideIdx];
+
+      noteTitleView.textContent = sl.title;
+      noteSignView.textContent = state.noteSign || "— с теплом";
+      if (noteScratchWrap) noteScratchWrap.scrollTop = 0;
+
+      if (noteContentInner && dir) {
+        noteContentInner.classList.remove("slide-next", "slide-prev", "revealed");
+        void noteContentInner.offsetWidth;
+        noteContentInner.classList.add(dir === "prev" ? "slide-prev" : "slide-next");
+      }
+
+      if (notePhotoWrap && notePhotoEl) {
+        notePhotoWrap.classList.remove("error");
+        const safeImg = sanitizeMediaUrl(sl.image);
+        if (safeImg) {
+          notePhotoWrap.classList.add("visible");
+          notePhotoEl.onerror = () => {
+            notePhotoWrap.classList.add("error");
+          };
+          notePhotoEl.src = safeImg;
+        } else {
+          notePhotoWrap.classList.remove("visible");
+          notePhotoEl.removeAttribute("src");
+        }
+      }
+
+      if (noteDots) {
+        noteDots.innerHTML = slides
+          .map((_, idx) => '<span class="note-dot' + (idx === noteSlideIdx ? " active" : "") + '"></span>')
+          .join("");
+      }
+      if (notePrevBtn) notePrevBtn.disabled = slides.length <= 1 || noteSlideIdx === 0;
+      if (noteNextBtn) noteNextBtn.disabled = slides.length <= 1 || noteSlideIdx >= slides.length - 1;
+
+      if (noteTypingTimer) { clearInterval(noteTypingTimer); noteTypingTimer = null; }
+      pendingNoteText = sl.text || "";
+
+      if (noteClearedSlides[noteSlideIdx]) {
+        clearScratchLayer(true);
+        startNoteTyping(pendingNoteText, instant);
+      } else {
+        noteTextView.textContent = "";
+        requestAnimationFrame(initScratchLayer);
+      }
+    }
+
+    function openNote() {
+      if (!state.showNote) return;
+      noteSlideIdx = 0;
+      noteBackdrop.classList.add("open");
+      hapticImpact("light");
+      renderNoteSlide(false, null);
+    }
+
+    function closeNote() {
+      noteBackdrop.classList.remove("open");
+      if (noteTypingTimer) { clearInterval(noteTypingTimer); noteTypingTimer = null; }
+      isScratchDrawing = false;
+    }
+
+    // === ПРИВЯЗКА КНОПОК ===
+    startBtn.addEventListener("click", startExperience);
+    audioBtn.addEventListener("click", toggleAudioPlayback);
+    shapeBtn.addEventListener("click", () => {
+      const next = SHAPES[(SHAPES.indexOf(toShape) + 1) % SHAPES.length];
+      setShape(next, w * 0.5, h * 0.45, false);
+    });
+    restartBtn.addEventListener("click", restartExperience);
+
+    if (codeScrollWrap) {
+      const markUserScrolled = () => { codeUserScrolled = true; };
+      codeScrollWrap.addEventListener("wheel", markUserScrolled, { passive: true });
+      codeScrollWrap.addEventListener("touchmove", markUserScrolled, { passive: true });
+      codeScrollWrap.addEventListener("pointerdown", markUserScrolled, { passive: true });
+    }
+    codeCard.addEventListener("click", () => {
+      if (state.showNote) openNote();
+    });
+    codeCard.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && state.showNote) {
+        e.preventDefault();
+        openNote();
+      }
+    });
+    if (letterPointerBtn) {
+      letterPointerBtn.addEventListener("click", () => {
+        if (state.showNote) openNote();
+      });
+    }
+
+    closeNoteBtn.addEventListener("click", closeNote);
+    noteCloseBtn2.addEventListener("click", closeNote);
+    noteBackdrop.addEventListener("click", (e) => {
+      if (e.target === noteBackdrop) closeNote();
+    });
+    if (noteRevealBtn) {
+      noteRevealBtn.addEventListener("click", () => clearScratchLayer(false));
+    }
+    noteWishBtn.addEventListener("click", () => {
+      closeNote();
+      launchFireworkSalvo();
+    });
+    notePrevBtn.addEventListener("click", () => {
+      const total = getNoteSlides().length;
+      if (total <= 1 || noteSlideIdx <= 0) return;
+      noteSlideIdx--;
+      renderNoteSlide(false, "prev");
+    });
+    noteNextBtn.addEventListener("click", () => {
+      const total = getNoteSlides().length;
+      if (total <= 1 || noteSlideIdx >= total - 1) return;
+      noteSlideIdx++;
+      renderNoteSlide(false, "next");
+    });
+
+    // === ИНИЦИАЛИЗАЦИЯ ===
+    initTelegram();
+    buildGarland();
+    resize();
+    applyAppearance();
+    toShape = state.shape;
+    fromShape = state.shape;
+    updateShapeBtnUI();
+    updateShapeSpanOnly();
+    loadAudioSource(state.audioSrc);
+    if (uptimeInterval) clearInterval(uptimeInterval);
+    uptimeInterval = setInterval(() => {
+      updateUptimeSpanOnly();
+      updateNyCountdownSpanOnly();
+    }, 1000);
+    requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>
